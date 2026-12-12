@@ -12,7 +12,16 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
+    ignore:
+      # typescript-eslint pins a TypeScript peer range (currently <6.1);
+      # newer TypeScript can't install until it widens. Revisit when it does.
+      - dependency-name: typescript
+        versions: [">=6.1"]
     groups:
+      # vitest, its coverage plugin and jest-dom's vitest peer must move in
+      # lockstep (majors included), or npm ci fails on peer conflicts.
+      vitest:
+        patterns: [vitest, "@vitest/*", "@testing-library/jest-dom"]
       frontend-minor:
         update-types: [minor, patch]
 
