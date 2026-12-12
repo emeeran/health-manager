@@ -3,7 +3,7 @@
 import struct
 import zlib
 
-import fitz
+import pymupdf
 
 
 def make_png_bytes(color=(200, 30, 30), size=64) -> bytes:
@@ -25,7 +25,7 @@ def make_png_bytes(color=(200, 30, 30), size=64) -> bytes:
 
 
 def make_pdf_bytes(page_texts=("page one", "page two")) -> bytes:
-    doc = fitz.open()
+    doc = pymupdf.open()
     for text in page_texts:
         page = doc.new_page()
         page.insert_text((72, 72), text)

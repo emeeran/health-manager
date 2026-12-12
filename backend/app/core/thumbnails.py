@@ -13,7 +13,7 @@ import asyncio
 import io
 from pathlib import Path
 
-import fitz  # PyMuPDF
+import pymupdf
 from fastapi import HTTPException, status
 from PIL import Image
 
@@ -39,7 +39,7 @@ def _image_to_webp_bytes(img: Image.Image) -> bytes:
 
 
 def _pdf_thumbnail_bytes(data: bytes) -> bytes:
-    with fitz.open(stream=data, filetype="pdf") as doc:
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
         pix = doc[0].get_pixmap(dpi=PAGE_RENDER_DPI)
         img = Image.open(io.BytesIO(pix.tobytes("png")))
     return _image_to_webp_bytes(img)
@@ -72,7 +72,7 @@ async def get_or_create_thumbnail(content_hash: str, file_path: str) -> bytes:
 def render_pdf_page(data: bytes, page_number: int) -> bytes:
     """Render a 0-based PDF page to PNG bytes."""
     try:
-        with fitz.open(stream=data, filetype="pdf") as doc:
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
             if page_number < 0 or page_number >= doc.page_count:
                 raise HTTPException(
                     status.HTTP_404_NOT_FOUND,
@@ -81,5 +81,5 @@ def render_pdf_page(data: bytes, page_number: int) -> bytes:
             pix = doc[page_number].get_pixmap(dpi=PAGE_RENDER_DPI)
             png: bytes = pix.tobytes("png")
             return png
-    except fitz.FileDataError as exc:
+    except pymupdf.FileDataError as exc:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Not a readable PDF") from exc
