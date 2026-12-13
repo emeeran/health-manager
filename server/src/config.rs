@@ -1,0 +1,139 @@
+//! Settings, read from the same environment variables as the Python
+//! backend (`backend/app/core/config.py`) so either server can run against
+//! one data directory.
+
+use std::path::PathBuf;
+
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub app_env: String,
+    pub secret_key: String,
+    pub encryption_key: String,
+    /// Path of the SQLite file (the `sqlite+aiosqlite:///` prefix stripped).
+    pub database_path: PathBuf,
+    /// None = open only until the first account exists.
+    pub allow_registration: Option<bool>,
+    pub storage_path: PathBuf,
+    /// Serve the built SPA same-origin when set.
+    pub frontend: Option<crate::routes::spa::Frontend>,
+    pub access_token_minutes: i64,
+    pub refresh_token_days: i64,
+    pub rate_limit_auth: usize,
+    pub rate_limit_window_seconds: u64,
+}
+
+impl Config {
+    pub fn is_production(&self) -> bool {
+        self.app_env == "production"
+    }
+
+    /// Build from the process environment (with the Python defaults).
+    pub fn from_env() -> Result<Self, String> {
+        let get = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let database_url =
+            get("DATABASE_URL").unwrap_or_else(|| "sqlite+aiosqlite:///./data/health.db".into());
+        let serve = get("SERVE_FRONTEND")
+            .map(|v| parse_bool(&v))
+            .transpose()?
+            .unwrap_or(false);
+        let cfg = Config {
+            app_env: get("APP_ENV").unwrap_or_else(|| "development".into()),
+            secret_key: get("SECRET_KEY").unwrap_or_default(),
+            encryption_key: get("ENCRYPTION_KEY").unwrap_or_default(),
+            database_path: sqlite_path(&database_url)?,
+            allow_registration: get("ALLOW_REGISTRATION")
+                .map(|v| parse_bool(&v))
+                .transpose()?,
+            storage_path: PathBuf::from(
+                get("STORAGE_PATH").unwrap_or_else(|| "./data/attachments".into()),
+            ),
+            frontend: serve.then(|| {
+                crate::routes::spa::Frontend::Dir(PathBuf::from(
+                    get("FRONTEND_DIST").unwrap_or_else(|| "frontend".into()),
+                ))
+            }),
+            access_token_minutes: get("ACCESS_TOKEN_MINUTES")
+                .map(|v| {
+                    v.parse()
+                        .map_err(|_| "ACCESS_TOKEN_MINUTES must be an integer")
+                })
+                .transpose()?
+                .unwrap_or(30),
+            refresh_token_days: get("REFRESH_TOKEN_DAYS")
+                .map(|v| {
+                    v.parse()
+                        .map_err(|_| "REFRESH_TOKEN_DAYS must be an integer")
+                })
+                .transpose()?
+                .unwrap_or(7),
+            rate_limit_auth: get("RATE_LIMIT_AUTH")
+                .map(|v| v.parse().map_err(|_| "RATE_LIMIT_AUTH must be an integer"))
+                .transpose()?
+                .unwrap_or(10),
+            rate_limit_window_seconds: get("RATE_LIMIT_WINDOW_SECONDS")
+                .map(|v| {
+                    v.parse()
+                        .map_err(|_| "RATE_LIMIT_WINDOW_SECONDS must be an integer")
+                })
+                .transpose()?
+                .unwrap_or(60),
+        };
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.is_production() && (self.secret_key.is_empty() || self.encryption_key.is_empty()) {
+            return Err("Production requires SECRET_KEY and ENCRYPTION_KEY to be set.".into());
+        }
+        if self.secret_key.is_empty() {
+            return Err("SECRET_KEY is required to sign sessions.".into());
+        }
+        Ok(())
+    }
+}
+
+/// Pydantic's lax bool parsing.
+pub fn parse_bool(v: &str) -> Result<bool, String> {
+    match v.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "t" | "yes" | "y" | "on" => Ok(true),
+        "0" | "false" | "f" | "no" | "n" | "off" => Ok(false),
+        other => Err(format!("not a boolean: {other:?}")),
+    }
+}
+
+fn sqlite_path(url: &str) -> Result<PathBuf, String> {
+    for prefix in ["sqlite+aiosqlite:///", "sqlite:///"] {
+        if let Some(rest) = url.strip_prefix(prefix) {
+            return Ok(PathBuf::from(rest));
+        }
+    }
+    Err(format!(
+        "only sqlite DATABASE_URLs are supported, got {url:?}"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_sqlite_urls() {
+        assert_eq!(
+            sqlite_path("sqlite+aiosqlite:////tmp/x.db").unwrap(),
+            PathBuf::from("/tmp/x.db")
+        );
+        assert_eq!(
+            sqlite_path("sqlite+aiosqlite:///./data/h.db").unwrap(),
+            PathBuf::from("./data/h.db")
+        );
+        assert!(sqlite_path("postgresql://x").is_err());
+    }
+
+    #[test]
+    fn bools_follow_pydantic() {
+        assert_eq!(parse_bool("True"), Ok(true));
+        assert_eq!(parse_bool("off"), Ok(false));
+        assert!(parse_bool("maybe").is_err());
+    }
+}
