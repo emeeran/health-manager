@@ -16,6 +16,7 @@ chrono = { version = "0.4.46", default-features = false, features = ["clock", "s
 fernet = { version = "0.2.2", default-features = false, features = ["rustcrypto"] }
 flate2 = "1.1.11"
 hayro = "0.10.0"
+hkdf = "0.13.0"
 hmac = "0.13.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 pbkdf2 = "0.13.0"
@@ -34,4 +35,5 @@ tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 uuid = { version = "1.29.3", features = ["v4"] }
+x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
 

@@ -15,6 +15,8 @@ const PEER = {
   created_at: "2026-12-13T09:00:00Z",
 };
 
+const IDLE = { active: false, seconds_left: 0, session: null };
+
 const STATUS = {
   device_id: "b".repeat(32),
   device_name: "Family laptop",
@@ -24,12 +26,17 @@ const STATUS = {
   port: 8766,
   urls: ["http://192.168.1.5:8766"],
   peers: [PEER],
+  auto_sync_seconds: 300,
+  pairing: IDLE,
 };
 
 type Call = { url: string; method: string; body: unknown };
 
-function stub(responses: Record<string, unknown>) {
+/** Responses keyed "METHOD /path". GET /sync/status answers with the last
+ * status any call returned (like the server, which keeps pairing state). */
+function stub(responses: Record<string, unknown>, status: unknown = STATUS) {
   const calls: Call[] = [];
+  let current = status;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -42,7 +49,8 @@ function stub(responses: Record<string, unknown>) {
           typeof init?.body === "string" ? JSON.parse(init.body) : init?.body,
       });
       const key = `${method} ${url.replace(/^.*\/api\/v1/, "")}`;
-      const body = key in responses ? responses[key] : STATUS;
+      const body = key in responses ? responses[key] : current;
+      if (body && typeof body === "object" && "pairing" in body) current = body;
       return {
         ok: true,
         status: 200,
@@ -74,18 +82,21 @@ function renderSection() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("SyncSection", () => {
-  it("lists paired devices and where this one is reachable", async () => {
+  it("lists paired devices with one Sync now and Add a device", async () => {
     stub({});
     renderSection();
     expect(await screen.findByText("Ravi's phone")).toBeInTheDocument();
-    expect(screen.getByText("Never synced")).toBeInTheDocument();
-    expect(screen.getByText(/192\.168\.1\.5:8766/)).toBeInTheDocument();
+    expect(screen.getByText("Not synced yet")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Sync now/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Add a device/ }),
+    ).toBeInTheDocument();
     expect(screen.getByDisplayValue("Family laptop")).toBeInTheDocument();
-    const link = screen.getByRole("link", { name: /Save sync file/ });
-    expect(link).toHaveAttribute("href", `/api/v1/sync/peers/${PEER.id}/file`);
   });
 
-  it("syncs a device and reports what moved", async () => {
+  it("syncs every paired device and reports the total", async () => {
     const calls = stub({
       [`POST /sync/peers/${PEER.id}/sync`]: {
         sent: { rows: 2, tombstones: 1, blobs: 0 },
@@ -98,37 +109,88 @@ describe("SyncSection", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Sync now/ }));
     expect(
       await screen.findByText(
-        "Synced with Ravi's phone: received 4 changes and 1 files, sent 3 changes.",
+        "Synced: received 4 changes and 1 files, sent 3 changes.",
       ),
     ).toBeInTheDocument();
     expect(
-      calls.some((c) => c.method === "POST" && c.url.endsWith("/sync")),
-    ).toBe(true);
+      calls.filter((c) => c.method === "POST" && c.url.endsWith("/sync")),
+    ).toHaveLength(1);
   });
 
-  it("shows a pairing code as QR and text, and pairs from a pasted code", async () => {
+  it("adds a device: lists what it finds, picks one, compares numbers", async () => {
+    const adding = { ...STATUS, peers: [], pairing: { ...IDLE, active: true } };
+    const comparing = {
+      ...adding,
+      pairing: {
+        active: true,
+        seconds_left: 290,
+        session: {
+          direction: "outgoing",
+          device_id: "c".repeat(32),
+          name: "Desk",
+          code: "482913",
+        },
+      },
+    };
+    const calls = stub(
+      {
+        "POST /sync/pairing-mode": adding,
+        "GET /sync/discover": {
+          devices: [
+            {
+              device_id: "c".repeat(32),
+              name: "Desk",
+              url: "http://192.168.1.9:8766",
+              pairing: true,
+              paired: false,
+            },
+          ],
+        },
+        "POST /sync/pair": comparing,
+        "POST /sync/pair/confirm": {
+          peer: { ...PEER, name: "Desk" },
+          synced: null,
+        },
+      },
+      { ...STATUS, peers: [] },
+    );
+    renderSection();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Add a device/ }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Desk/ }));
+    expect(await screen.findByText("482 913")).toBeInTheDocument();
+    expect(
+      calls.find((c) => c.method === "POST" && c.url.endsWith("/sync/pair"))
+        ?.body,
+    ).toEqual({ address: "http://192.168.1.9:8766" });
+    fireEvent.click(screen.getByRole("button", { name: /Numbers match/ }));
+    expect(
+      await screen.findByText(/Now tap Numbers match on Desk/),
+    ).toBeInTheDocument();
+  });
+
+  it("pairs by typed address when discovery finds nothing", async () => {
+    const adding = { ...STATUS, pairing: { ...IDLE, active: true } };
     const calls = stub({
-      "POST /sync/pairing": { peer: PEER, code: "hmsync1:abc", urls: [] },
-      "POST /sync/peers": { peer: { ...PEER, name: "Desk" }, reachable: false },
+      "POST /sync/pairing-mode": adding,
+      "GET /sync/discover": { devices: [] },
+      "POST /sync/pair": adding,
     });
     renderSection();
     fireEvent.click(
-      await screen.findByRole("button", { name: /Show pairing code/ }),
+      await screen.findByRole("button", { name: /Add a device/ }),
     );
-    expect(await screen.findByText("hmsync1:abc")).toBeInTheDocument();
-    expect(document.querySelector("svg")).not.toBeNull();
-
-    fireEvent.change(screen.getByLabelText(/Paste a pairing code/), {
-      target: { value: " hmsync1:xyz " },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Pair" }));
-    expect(
-      await screen.findByText(/Paired with Desk, but it couldn't be reached/),
-    ).toBeInTheDocument();
-    const pair = calls.find(
-      (c) => c.method === "POST" && c.url.endsWith("/sync/peers"),
+    const input = await screen.findByLabelText(/Not listed/);
+    fireEvent.change(input, { target: { value: "192.168.1.20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await screen.findByText(/This device's address: 192.168.1.5:8766/);
+    await vi.waitFor(() =>
+      expect(
+        calls.find((c) => c.method === "POST" && c.url.endsWith("/sync/pair"))
+          ?.body,
+      ).toEqual({ address: "192.168.1.20" }),
     );
-    expect(pair?.body).toEqual({ code: "hmsync1:xyz" });
   });
 
   it("fills message templates", () => {

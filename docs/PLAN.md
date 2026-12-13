@@ -28,7 +28,8 @@ ends until superseded.
 - **Device sync** (`/api/v1/sync/*`, LAN listener `/sync/v1/*` on
   `SYNC_PORT`, `.hmsync` files, changeset format 1): pinned in
   `docs/SYNC.md`. Env: `SYNC_PORT` (8766), `SYNC_LISTEN`,
-  `SYNC_ADVERTISE_URLS`, `SYNC_EXPORT_DIR`. Both backends implement host
+  `SYNC_ADVERTISE_URLS`, `SYNC_EXPORT_DIR`, `SYNC_INTERVAL_SECONDS` (300),
+  `SYNC_DISCOVERY_TARGETS`. Both backends implement host
   and client.
 
 ## Scope (2026-12-07 debloat)

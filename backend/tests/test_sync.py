@@ -87,7 +87,7 @@ async def test_add_peer_from_code(auth_client):
 
     unreachable = await auth_client.post(f"/api/v1/sync/peers/{peer['id']}/sync")
     assert unreachable.status_code == 502
-    assert "address" in unreachable.json()["detail"]
+    assert "isn't reachable" in unreachable.json()["detail"]
     status = (await auth_client.get("/api/v1/sync/status")).json()
     assert status["peers"][0]["last_error"]
 
@@ -252,3 +252,48 @@ async def test_export_since_ack_and_margin(auth_client, session_factory):
         peer.sent_ack = "2000-01-01 00:00:00.000"
         assert "family_members" in (await sync.export_changes(db, peer))["rows"]
     assert sync.minus_margin("2026-01-01 00:00:03.250") == "2025-12-31 23:59:58.250"
+
+
+@pytest.mark.python_only
+def test_pairing_derivation_vector():
+    """Pinned with server/src/sync_pairing.rs: both backends must derive the
+    same key and number from the same exchange (key compared by hash)."""
+    import hashlib
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    from app.services import sync_pairing
+
+    def pub(k):
+        return k.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+    a = X25519PrivateKey.from_private_bytes(bytes(range(32)))
+    b = X25519PrivateKey.from_private_bytes(bytes(range(32, 64)))
+    pa, pb = pub(a), pub(b)
+    key, code = sync_pairing.derive(a, pb, "a" * 32, "b" * 32, pa, pb)
+    assert sync_pairing.derive(b, pa, "a" * 32, "b" * 32, pa, pb) == (key, code)
+    assert code == "712204"
+    assert hashlib.sha256(key.encode()).hexdigest() == (
+        "da5b2043201412c7ba791b15bd8e4d996e98730c10a7255386a698d365f5805a"
+    )
+    Fernet(key.encode())  # a valid Fernet key
+
+
+async def test_pairing_mode_and_address_errors(auth_client):
+    st = (await auth_client.get("/api/v1/sync/status")).json()
+    assert st["pairing"] == {"active": False, "seconds_left": 0, "session": None}
+    assert st["auto_sync_seconds"] >= 0
+    on = (await auth_client.post("/api/v1/sync/pairing-mode", json={"on": True})).json()
+    assert on["pairing"]["active"] is True and 0 < on["pairing"]["seconds_left"] <= 300
+    assert on["lan_enabled"] is True
+    off = (await auth_client.post("/api/v1/sync/pairing-mode", json={"on": False})).json()
+    assert off["pairing"]["active"] is False
+    bad = await auth_client.post("/api/v1/sync/pair", json={"address": "not an address!"})
+    assert bad.status_code == 400 and "192.168.1.20" in bad.json()["detail"]
+    nobody = await auth_client.post("/api/v1/sync/pair", json={"address": "127.0.0.1:9"})
+    assert nobody.status_code == 400 and "Couldn't reach" in nobody.json()["detail"]
+    confirm = await auth_client.post("/api/v1/sync/pair/confirm")
+    assert confirm.status_code == 409
+    found = (await auth_client.get("/api/v1/sync/discover")).json()
+    assert found == {"devices": []}

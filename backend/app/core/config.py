@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     SYNC_ADVERTISE_URLS: str = ""
     # Where "Save sync file" writes (else ~/Downloads, else data/sync-exports).
     SYNC_EXPORT_DIR: str = ""
+    # Sync with every reachable paired device this often while Wi-Fi sync is
+    # on (0 = only when asked).
+    SYNC_INTERVAL_SECONDS: int = 300
+    # host:port list a device search queries instead of the LAN broadcast
+    # addresses (tests, networks that drop broadcast).
+    SYNC_DISCOVERY_TARGETS: str = ""
     # Tiered payload cap: uploads (attachments/backup) get v1's
     # 500MB, general API JSON 50MB.
     MAX_UPLOAD_SIZE_MB: int = 500

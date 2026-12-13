@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.services import sync_pairing
 from app.services import sync_service as sync
 from app.services.delete_cleanup import gc_unreferenced_files
 
@@ -52,6 +53,44 @@ async def hello(request: Request, db: AsyncSession = Depends(get_db)) -> Respons
     await db.flush()
     reply = {"device_id": await sync.device_id(db), "name": await sync.device_name(db)}
     return Response(sync.peer_fernet(peer).encrypt(json.dumps(reply).encode()), media_type=TOKEN)
+
+
+@router.post("/pair")
+async def pair(request: Request, db: AsyncSession = Depends(get_db)) -> dict:
+    """Start pairing with this device (it must be in pairing mode): swap
+    X25519 public keys; both sides then show the same 6-digit number."""
+    if not sync_pairing.active():
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This device is not adding a device right now")
+    try:
+        body = await request.json()
+        device, their_pub = body["device_id"], sync_pairing.unb64(body["pub"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bad request") from exc
+    me = await sync.device_id(db)
+    if not isinstance(device, str) or not re.fullmatch(r"[0-9a-f]{32}", device) or device == me:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bad request")
+    if len(their_pub) != 32:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bad request")
+    current = sync_pairing.session()
+    if current is not None and current.device_id != device:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This device is pairing with another one")
+    private, mine = sync_pairing.new_keypair()
+    try:
+        key, code = sync_pairing.derive(private, their_pub, device, me, their_pub, mine)
+    except ValueError as exc:  # degenerate (low-order) public key
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bad request") from exc
+    name, urls = body.get("name"), body.get("urls") or []
+    sync_pairing.set_session(
+        sync_pairing.Session(
+            direction="incoming",
+            device_id=device,
+            name=(name if isinstance(name, str) and name else "Device")[:100],
+            urls=[u for u in urls if isinstance(u, str)][:8] if isinstance(urls, list) else [],
+            key=key,
+            code=code,
+        )
+    )
+    return {"device_id": me, "name": await sync.device_name(db), "pub": sync_pairing.b64(mine)}
 
 
 @router.post("/exchange")

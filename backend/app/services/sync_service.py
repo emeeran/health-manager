@@ -7,6 +7,7 @@ decrypted inside a Fernet envelope under the pair's sync key and are
 re-encrypted with this device's key on arrival.
 """
 
+import asyncio
 import base64
 import binascii
 import hashlib
@@ -129,22 +130,9 @@ async def set_lan_enabled(db: AsyncSession, on: bool) -> None:
 
 
 def lan_addresses() -> list[str]:
-    """This machine's non-loopback IPv4 addresses (best effort)."""
-    found: list[str] = []
-    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        probe.connect(("192.0.2.1", 9))  # no packet is sent for UDP connect
-        found.append(probe.getsockname()[0])
-    except OSError:
-        pass
-    finally:
-        probe.close()
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            found.append(str(info[4][0]))
-    except OSError:
-        pass
-    return sorted({ip for ip in found if not ip.startswith("127.")})
+    from app.services.sync_discovery import lan_addresses as _lan
+
+    return _lan()
 
 
 def listener_urls(port: int) -> list[str]:
@@ -488,8 +476,8 @@ async def network_sync(
     Commits the merge before the file transfers. Returns the summary and
     attachment files to GC once the caller commits."""
     urls = peer_urls(peer)
-    if peer.device_id is None or not urls:
-        raise SyncError("This device has no network address — scan its pairing code again, or use a sync file")
+    if peer.device_id is None:
+        raise SyncError("Pairing with this device isn't finished yet — import a sync file from it first")
     me = await device_id(db)
     fernet = peer_fernet(peer)
     cs = await export_changes(db, peer)
@@ -499,20 +487,32 @@ async def network_sync(
     timeout = httpx.Timeout(300.0, connect=5.0)
     last_exc: Exception | None = None
     async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
-        for base in urls:
-            try:
-                resp = await client.post(f"{base}/sync/v1/exchange", content=body, headers=headers)
-            except httpx.HTTPError as exc:
-                last_exc = exc
-                continue
-            if resp.status_code != 200:
-                raise SyncError(_remote_error(resp))
-            break
-        else:
+        resp, base = None, ""
+        tried: list[str] = []
+        for attempt in range(2):
+            if attempt == 1:
+                # Addresses change (DHCP): look the device up on the network.
+                from app.services.sync_discovery import search
+
+                found = [d["url"] for d in await search(exclude=me) if d["device_id"] == peer.device_id]
+                urls = [u for u in found if u not in tried]
+            for base in urls:
+                tried.append(base)
+                try:
+                    resp = await client.post(f"{base}/sync/v1/exchange", content=body, headers=headers)
+                except httpx.HTTPError as exc:
+                    last_exc = exc
+                    continue
+                if resp.status_code != 200:
+                    raise SyncError(_remote_error(resp))
+                break
+            if resp is not None:
+                break
+        if resp is None:
             raise SyncError(
-                f"Could not reach {peer.name} ({', '.join(urls)}). Check both devices are on the same "
-                f"Wi-Fi and sync is turned on there."
+                f"{peer.name} isn't reachable. Open the app on it, on the same Wi-Fi, and try again."
             ) from last_exc
+        urls = tried
         try:
             reply = json.loads(fernet.decrypt(resp.content, ttl=REQUEST_TTL_SECONDS))
         except (InvalidToken, ValueError) as exc:
@@ -541,12 +541,41 @@ async def network_sync(
                 continue
             if write_blob(rel, h, data):
                 received_blobs += 1
-    if base not in urls[:1]:  # remember the address that worked first
-        peer.urls = json.dumps([base] + [u for u in urls if u != base])
+    known = peer_urls(peer)
+    if known[:1] != [base]:  # remember the address that worked first
+        peer.urls = json.dumps([base] + [u for u in known if u != base][:7])
     peer.last_sync_at = now_utc()
     peer.last_error = None
     await db.flush()
     return summary(sent_rows, sent_tombs, sent_blobs, result, received_blobs), result["gc_files"]
+
+
+# One sync at a time on this device (button, timer and pairing share it).
+SYNC_LOCK = asyncio.Lock()
+
+
+async def sync_peer(peer_id: uuid.UUID) -> dict:
+    """Network-sync one peer in its own session; records the outcome on the
+    peer. Raises SyncError (message already stored as ``last_error``)."""
+    from app.core.database import SessionLocal
+    from app.services.delete_cleanup import gc_unreferenced_files
+
+    async with SYNC_LOCK, SessionLocal() as db:
+        peer = await db.get(SyncPeer, peer_id)
+        if peer is None:
+            raise SyncError("Device not found")
+        try:
+            out, gc_files = await network_sync(db, peer)
+        except SyncError as exc:
+            await db.rollback()
+            peer = await db.get(SyncPeer, peer_id)
+            if peer is not None:
+                peer.last_error = str(exc)
+                await db.commit()
+            raise
+        await db.commit()
+        await gc_unreferenced_files(db, gc_files)
+        return out
 
 
 def _remote_error(resp: httpx.Response) -> str:

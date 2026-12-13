@@ -25,6 +25,8 @@ os.environ.setdefault("RATE_LIMIT_GENERAL", "1000000")
 os.environ.setdefault("RATE_LIMIT_AUTH", "1000000")
 # Sync listener only where a test opens it (tests/test_sync_cross.py).
 os.environ.setdefault("SYNC_LISTEN", "false")
+# Device searches must not broadcast on the real network during tests.
+os.environ.setdefault("SYNC_DISCOVERY_TARGETS", "127.0.0.1:9")
 os.environ.setdefault("SYNC_EXPORT_DIR", tempfile.mkdtemp(prefix="hm-sync-exports-"))
 
 _dbfile = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
