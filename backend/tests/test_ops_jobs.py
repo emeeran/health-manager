@@ -500,6 +500,7 @@ async def test_health_detail_forbidden_without_key(client):
         monkey_env.undo()
 
 
+@pytest.mark.python_only
 async def test_health_detail_with_key(client, monkeypatch):
     monkeypatch.setenv("HEALTH_KEY", "ops-secret")
     resp = await client.get("/api/v1/health/detail", headers={"X-Health-Key": "ops-secret"})

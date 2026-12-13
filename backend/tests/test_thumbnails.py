@@ -1,5 +1,6 @@
 """Thumbnail + PDF page rendering endpoints."""
 
+import pytest
 import struct
 import zlib
 
@@ -53,6 +54,7 @@ async def _upload(
     return member["id"], record["id"], attachment
 
 
+@pytest.mark.python_only  # patches the Python storage root
 async def test_image_thumbnail(auth_client, tmp_path, monkeypatch):
     from app.core import storage
 

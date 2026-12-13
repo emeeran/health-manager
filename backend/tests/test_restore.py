@@ -129,6 +129,7 @@ def test_tampered_request_file_is_rejected(data_dir):
     assert _marker(data_dir / "health.db") == "old"
 
 
+@pytest.mark.python_only
 async def test_restore_status_and_cancel_endpoints(auth_client, data_dir, tmp_path):
     (data_dir / "backups" / ARCHIVE).write_bytes(_archive(tmp_path, attachment=None))
 

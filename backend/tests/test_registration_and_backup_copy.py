@@ -4,6 +4,7 @@ import os
 import time
 
 import httpx
+import pytest
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -36,6 +37,7 @@ async def test_registration_closes_after_first_account(client, monkeypatch):
         assert "closed" in resp.json()["detail"]
 
 
+@pytest.mark.python_only
 async def test_registration_setting_overrides_default(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "ALLOW_REGISTRATION", False)
     assert (await _register(client, "nobody")).status_code == 403
@@ -54,6 +56,7 @@ def _isolate_backups(monkeypatch, tmp_path):
     return backup_service
 
 
+@pytest.mark.python_only
 async def test_backup_is_copied_and_old_copies_pruned(auth_client, tmp_path, monkeypatch):
     from app.core import jobs
 
@@ -83,6 +86,7 @@ async def test_backup_is_copied_and_old_copies_pruned(auth_client, tmp_path, mon
     assert status["last_copy_error"] is None
 
 
+@pytest.mark.python_only
 async def test_missing_copy_folder_keeps_local_backup_and_notifies(
     auth_client, tmp_path, monkeypatch
 ):

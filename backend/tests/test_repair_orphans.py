@@ -3,6 +3,7 @@
 import uuid
 from datetime import UTC, date, datetime
 
+import pytest
 from sqlalchemy import func, select, text
 
 from app.core import storage
@@ -97,6 +98,7 @@ async def _seed(auth_client, session_factory, tmp_path):
     return live_id, live_rec.id
 
 
+@pytest.mark.python_only
 async def test_repair_removes_only_orphans(auth_client, session_factory, tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "storage_root", lambda: tmp_path)
     live_id, live_rec_id = await _seed(auth_client, session_factory, tmp_path)

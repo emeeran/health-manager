@@ -24,5 +24,8 @@ cd backend && uv run ruff check --fix .  # lint
   without asking. The desktop .deb (Tauri shell + PyInstaller sidecar,
   `packaging/build-desktop-deb.sh`) is back since 2.0.0, deliberately
   without the auto-updater.
+- Android: offline APK via the Rust port of the backend in `server/`
+  (Tauri shell `desktop/src/mobile.rs`). Python stays the desktop backend;
+  any API change must land in both — run the parity suite (server/README.md).
 - Version lives in `backend/pyproject.toml`; `packaging/sync-version.sh`
   copies it to package.json, Cargo.toml and tauri.conf.json.

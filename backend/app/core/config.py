@@ -47,6 +47,15 @@ class Settings(BaseSettings):
     # every new archive is copied to. Must already exist: an unmounted
     # drive is reported as a failure instead of filling the local disk.
     BACKUP_COPY_DIR: str = ""
+    # Device sync listener (docs/SYNC.md): LAN port, and a switch to never
+    # open it (tests, locked-down installs).
+    SYNC_PORT: int = 8766
+    SYNC_LISTEN: bool = True
+    # Comma-separated base URLs to put in pairing codes instead of the
+    # detected LAN addresses (port forwarding, several interfaces, tests).
+    SYNC_ADVERTISE_URLS: str = ""
+    # Where "Save sync file" writes (else ~/Downloads, else data/sync-exports).
+    SYNC_EXPORT_DIR: str = ""
     # Tiered payload cap: uploads (attachments/backup) get v1's
     # 500MB, general API JSON 50MB.
     MAX_UPLOAD_SIZE_MB: int = 500

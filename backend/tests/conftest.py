@@ -23,6 +23,9 @@ os.environ.setdefault("ALLOW_REGISTRATION", "true")
 # app whose limiters are retuned in place.
 os.environ.setdefault("RATE_LIMIT_GENERAL", "1000000")
 os.environ.setdefault("RATE_LIMIT_AUTH", "1000000")
+# Sync listener only where a test opens it (tests/test_sync_cross.py).
+os.environ.setdefault("SYNC_LISTEN", "false")
+os.environ.setdefault("SYNC_EXPORT_DIR", tempfile.mkdtemp(prefix="hm-sync-exports-"))
 
 _dbfile = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{_dbfile.name}")
@@ -32,6 +35,10 @@ os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{_dbfile.name}")
 # lock relative to the CWD, and several jobs under test delete files there —
 # from backend/ that would be the developer's real data. This also keeps the
 # developer's backend/.env out of the test settings.
+# Resolve before the chdir below so a relative HM_PARITY_SERVER still works.
+if os.environ.get("HM_PARITY_SERVER"):
+    os.environ["HM_PARITY_SERVER"] = os.path.abspath(os.environ["HM_PARITY_SERVER"])
+
 _workdir = tempfile.mkdtemp(prefix="hm-tests-")
 os.chdir(_workdir)
 os.environ["STORAGE_PATH"] = os.path.join(_workdir, "data", "attachments")
@@ -46,17 +53,78 @@ from app.core.database import Base, engine  # noqa: E402
 @pytest_asyncio.fixture(autouse=True)
 async def db_tables():
     from app import models  # noqa: F401
+    from app.core import sync_schema
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(sync_schema.install)
     yield
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
 
 
+def pytest_collection_modifyitems(config, items):
+    """python_only tests reach into Python internals; skip them in parity runs."""
+    if not os.environ.get("HM_PARITY_SERVER"):
+        return
+    skip = pytest.mark.skip(reason="inspects Python internals (parity run)")
+    for item in items:
+        if "python_only" in item.keywords:
+            item.add_marker(skip)
+
+
+@pytest.fixture(scope="session")
+def parity_server():
+    """Base URL of the Rust server under test, or None for the Python app.
+
+    HM_PARITY_SERVER=/path/to/hm-server runs the HTTP tests against the
+    Rust port (server/) instead: it is started on the same DATABASE_URL,
+    keys and STORAGE_PATH as this process, so direct-DB assertions and
+    fixtures still line up. See server/README.md.
+    """
+    binary = os.environ.get("HM_PARITY_SERVER")
+    if not binary:
+        yield None
+        return
+    import socket
+    import subprocess
+    import time
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen(
+        [binary],
+        env={**os.environ, "HM_PORT": str(port), "RUST_LOG": "warn", "RUN_SCHEDULER": "false"},
+        cwd=_workdir,
+    )
+    url = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 30
+    while True:
+        if proc.poll() is not None:
+            raise RuntimeError(f"parity server exited with {proc.returncode}")
+        try:
+            if httpx.get(f"{url}/api/v1/health/ready").status_code == 200:
+                break
+        except httpx.TransportError:
+            pass
+        if time.monotonic() > deadline:
+            proc.kill()
+            raise RuntimeError("parity server did not become ready")
+        time.sleep(0.1)
+    yield url
+    proc.terminate()
+    proc.wait(timeout=10)
+
+
 @pytest_asyncio.fixture
-async def client(db_tables):
+async def client(db_tables, parity_server):
+    if parity_server:
+        async with httpx.AsyncClient(base_url=parity_server) as c:
+            yield c
+        return
+
     from app.core.database import SessionLocal
     from app.main import app
 
