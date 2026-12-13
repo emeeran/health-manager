@@ -13,6 +13,7 @@ from app.models.medication import Medication, MedicationStatus, normalize_medici
 from app.models.member import FamilyMember
 from app.models.record import HealthRecord, RecordType
 from app.models.reminder import Reminder
+from app.models.sync import SyncMeta, SyncPeer, SyncTombstone
 from app.models.token import RefreshToken
 from app.models.user import User, UserLevel
 from app.models.vital import GlucoseContext, VitalMeasurement, VitalType
@@ -42,6 +43,9 @@ __all__ = [
     "Reminder",
     "Relationship",
     "Severity",
+    "SyncMeta",
+    "SyncPeer",
+    "SyncTombstone",
     "User",
     "UserLevel",
     "VitalMeasurement",

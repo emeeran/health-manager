@@ -26,10 +26,17 @@ if not config.get_main_option("sqlalchemy.url"):
 target_metadata = Base.metadata
 
 
+def _include_object(obj, name, type_, reflected, compare_to):  # noqa: ANN001, ARG001
+    """``sync_updated_at`` is SQL-only (kept by triggers, docs/SYNC.md), so
+    autogenerate must not propose dropping it from the unmapped tables."""
+    return not (type_ == "column" and name == "sync_updated_at")
+
+
 def run_migrations_offline() -> None:
     context.configure(
         url=config.get_main_option("sqlalchemy.url"),
         target_metadata=target_metadata,
+        include_object=_include_object,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -44,7 +51,11 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=_include_object,
+        )
         with context.begin_transaction():
             context.run_migrations()
 
