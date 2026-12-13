@@ -5,7 +5,7 @@ UV      := uv
 
 help:
 	@echo ""
-	@echo "  health-manager-v2"
+	@echo "  health-manager"
 	@echo "  ─────────────────────────────────────────"
 	@echo "  make setup        Install / sync backend deps"
 	@echo "  make test         Backend tests + frontend tests"

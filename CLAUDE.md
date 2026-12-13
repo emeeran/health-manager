@@ -1,4 +1,4 @@
-# Family Health Manager v2 — Claude Context
+# Family Health Manager — Claude Context
 
 Clean-room rebuild of the original health-manager. Contracts are pinned in
 `docs/PLAN.md` — read it before changing API shapes, auth, or env vars.

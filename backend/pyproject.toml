@@ -1,5 +1,5 @@
 [project]
-name = "health-manager-v2"
+name = "health-manager"
 version = "2.0.0"
 description = "Self-hosted family health record manager — clean-room rebuild."
 readme = "README.md"

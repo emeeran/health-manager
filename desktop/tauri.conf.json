@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Health Manager v2",
+  "productName": "Health Manager",
   "version": "2.0.0",
   "identifier": "com.healthmanager.v2",
   "build": {
@@ -10,7 +10,7 @@
   "app": {
     "windows": [
       {
-        "title": "Family Health Manager v2",
+        "title": "Family Health Manager",
         "width": 1280,
         "height": 860,
         "minWidth": 960,
@@ -25,7 +25,7 @@
     },
     "trayIcon": {
       "id": "main-tray",
-      "tooltip": "Family Health Manager v2",
+      "tooltip": "Family Health Manager",
       "iconPath": "icons/32x32.png",
       "iconAsTemplate": false
     }
@@ -51,5 +51,5 @@
       }
     }
   },
-  "mainBinaryName": "health-manager-v2"
+  "mainBinaryName": "health-manager"
 }

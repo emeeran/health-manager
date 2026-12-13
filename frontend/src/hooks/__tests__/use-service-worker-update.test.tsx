@@ -66,7 +66,7 @@ describe("useServiceWorkerUpdate", () => {
     const unregister = vi.fn(async () => true);
     sw.getRegistrations.mockResolvedValue([{ unregister }]);
     vi.stubGlobal("caches", {
-      keys: vi.fn(async () => ["fhm-v2-shell-v1"]),
+      keys: vi.fn(async () => ["fhm-shell-v1"]),
       delete: vi.fn(async () => undefined),
     });
 

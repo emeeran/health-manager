@@ -1,4 +1,4 @@
-# Family Health Manager v2 — Frontend
+# Family Health Manager — Frontend
 
 Phase-1 scaffold for the self-hosted family health records app.
 

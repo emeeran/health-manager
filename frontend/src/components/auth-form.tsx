@@ -52,7 +52,7 @@ export function AuthForm({ mode, onSubmit }: AuthFormProps) {
             {mode === "login" ? "Sign in" : "Create an account"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Family Health Manager v2
+            Family Health Manager
           </p>
         </div>
 

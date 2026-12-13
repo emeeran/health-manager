@@ -1,11 +1,11 @@
-// Service worker for the Family Health Manager v2 PWA.
+// Service worker for the Family Health Manager PWA.
 //
 // IMPORTANT: API responses (/api/*) are deliberately NEVER cached. This is a
 // health-records app — serving stale lab results, medication lists, or AI
 // insights would be actively harmful. Only the static app shell (HTML/JS/CSS)
 // is cached, so the UI loads fast and survives a flaky network while every
 // data request always hits the server.
-const CACHE_NAME = "fhm-v2-shell-v1";
+const CACHE_NAME = "fhm-shell-v1";
 const PRECACHE_URLS = ["/", "/index.html"];
 
 // Install — precache the app shell. We do NOT call skipWaiting() here: the
