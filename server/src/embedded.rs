@@ -115,6 +115,11 @@ pub fn config_for(data_dir: &Path) -> Result<Config, String> {
         max_file_size_mb: 25,
         rate_limit_auth: 10,
         rate_limit_window_seconds: 60,
+        refill_alert_days: 5,
+        data_dir: data.clone(),
+        backup_copy_dir: None,
+        backup_retention_days: 30,
+        run_scheduler: true,
     };
     cfg.validate()?;
     Ok(cfg)

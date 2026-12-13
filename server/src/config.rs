@@ -21,6 +21,15 @@ pub struct Config {
     pub max_file_size_mb: u64,
     pub rate_limit_auth: usize,
     pub rate_limit_window_seconds: u64,
+    /// Refill alerts when supply ends within this many days.
+    pub refill_alert_days: i64,
+    /// Python's cwd-relative `data/`: backups, restore request/result.
+    pub data_dir: PathBuf,
+    /// Second folder every new backup archive is copied to.
+    pub backup_copy_dir: Option<PathBuf>,
+    pub backup_retention_days: i64,
+    /// Run the periodic jobs (`jobs.rs`).
+    pub run_scheduler: bool,
 }
 
 impl Config {
@@ -71,6 +80,17 @@ impl Config {
                 .map(|v| v.parse().map_err(|_| "MAX_FILE_SIZE_MB must be an integer"))
                 .transpose()?
                 .unwrap_or(25),
+            data_dir: PathBuf::from("./data"),
+            backup_copy_dir: get("BACKUP_COPY_DIR").map(PathBuf::from),
+            backup_retention_days: get("BACKUP_RETENTION_DAYS")
+                .map(|v| v.parse().map_err(|_| "BACKUP_RETENTION_DAYS must be an integer"))
+                .transpose()?
+                .unwrap_or(30),
+            run_scheduler: get("RUN_SCHEDULER").map(|v| parse_bool(&v)).transpose()?.unwrap_or(true),
+            refill_alert_days: get("REFILL_ALERT_DAYS")
+                .map(|v| v.parse().map_err(|_| "REFILL_ALERT_DAYS must be an integer"))
+                .transpose()?
+                .unwrap_or(5),
             rate_limit_auth: get("RATE_LIMIT_AUTH")
                 .map(|v| v.parse().map_err(|_| "RATE_LIMIT_AUTH must be an integer"))
                 .transpose()?

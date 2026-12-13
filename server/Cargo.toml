@@ -14,6 +14,7 @@ axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.23.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 fernet = { version = "0.2.2", default-features = false, features = ["rustcrypto"] }
+flate2 = "1.1.11"
 hayro = "0.10.0"
 hmac = "0.13.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
@@ -25,6 +26,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["sqlite", "runtime-tokio"] }
+tar = "0.4.46"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "fs", "signal"] }
 tower-http = { version = "0.7.1", features = ["fs", "set-header"] }

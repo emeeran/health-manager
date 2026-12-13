@@ -45,8 +45,14 @@ cd backend && HM_PARITY_SERVER=../server/target/release/hm-server \
 | records, attachments (+ thumbnails, dedup) | ported, parity tests pass |
 | vitals, labs (+ trends, reference ranges), conditions, allergies, appointments | ported, parity tests pass |
 | medications, adherence, reminders, notifications | ported, parity tests pass |
-| dashboard, database (maintenance), backup/restore | todo |
-| scheduler jobs | todo |
+| dashboard, database (maintenance), backup/restore | ported, parity tests pass |
+| scheduler jobs | ported; covered by Rust unit tests (the Python job tests call Python directly) |
+
+Backup archives are interchangeable: an archive made by either backend
+restores in the other (checked by hand: Rust archive → Python
+`validate_archive`/`extract_archive`, Python archive → Rust startup restore).
+Tests marked `python_only` patch Python internals (paths, settings, the
+storage root) that a separate server process cannot see.
 
 `assets/reference_ranges.json` is `app.core.reference_ranges.all_ranges()`
 dumped as JSON; re-export it when the Python table changes.

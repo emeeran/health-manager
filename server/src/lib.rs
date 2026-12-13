@@ -9,11 +9,13 @@
 //! parity suite (`HM_TEST_BASE_URL`, see server/README.md).
 
 pub mod auth;
+pub mod backup;
 pub mod config;
 pub mod crypto;
 pub mod db;
 pub mod embedded;
 pub mod error;
+pub mod jobs;
 pub mod lab_trends;
 pub mod model;
 pub mod pyjson;
@@ -47,6 +49,8 @@ pub type SharedState = Arc<AppState>;
 pub async fn init(cfg: Config) -> Result<SharedState, String> {
     cfg.validate()?;
     let cipher = crypto::Cipher::new(&cfg.encryption_key, &cfg.secret_key)?;
+    // A queued restore swaps the DB file, so it runs before anything opens it.
+    backup::apply_pending_restore(&cfg, &cipher).await;
     let pool = db::open(&cfg.database_path).await?;
     db::init_schema(&pool).await?;
     db::verify_encryption_key(&pool, &cipher).await?;
@@ -101,9 +105,13 @@ pub async fn serve(
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()> {
     let pool = state.pool.clone();
+    let jobs = state.cfg.run_scheduler.then(|| tokio::spawn(jobs::scheduler(state.clone())));
     let result = axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown)
         .await;
+    if let Some(jobs) = jobs {
+        jobs.abort();
+    }
     pool.close().await; // checkpoint WAL on the way out
     result
 }
