@@ -178,8 +178,8 @@ async fn register(
 
 async fn login(State(state): State<SharedState>, JsonBody(body): JsonBody) -> ApiResult<Response> {
     let mut f = Fields::new(&body);
-    let username = f.req_str("username", Str::default());
-    let password = f.req_str("password", Str::default());
+    let username = f.req_str("username", Str::ANY);
+    let password = f.req_str("password", Str::ANY);
     f.finish()?;
 
     // Per-IP limits don't stop guessing one account from many addresses.

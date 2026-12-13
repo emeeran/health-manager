@@ -32,6 +32,10 @@ os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{_dbfile.name}")
 # lock relative to the CWD, and several jobs under test delete files there —
 # from backend/ that would be the developer's real data. This also keeps the
 # developer's backend/.env out of the test settings.
+# Resolve before the chdir below so a relative HM_PARITY_SERVER still works.
+if os.environ.get("HM_PARITY_SERVER"):
+    os.environ["HM_PARITY_SERVER"] = os.path.abspath(os.environ["HM_PARITY_SERVER"])
+
 _workdir = tempfile.mkdtemp(prefix="hm-tests-")
 os.chdir(_workdir)
 os.environ["STORAGE_PATH"] = os.path.join(_workdir, "data", "attachments")

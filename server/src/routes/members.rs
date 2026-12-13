@@ -13,7 +13,7 @@ use sqlx::sqlite::SqliteRow;
 use crate::auth::{User, household_id};
 use crate::db::{api_id, iso_z};
 use crate::error::{ApiError, ApiResult};
-use crate::validate::{Fields, JsonBody, Str, path_uuid};
+use crate::validate::{Fields, JsonBody, Str};
 use crate::{SharedState, crypto};
 
 pub const RELATIONSHIPS: &[&str] = &["self", "spouse", "child", "parent", "sibling", "other"];
@@ -116,16 +116,8 @@ fn member_json(state: &SharedState, r: &SqliteRow) -> Value {
     Value::Object(m)
 }
 
-/// Fetch a member, 404 unless it belongs to the caller's household.
 async fn scoped(state: &SharedState, user: &User, member_id: &str) -> ApiResult<SqliteRow> {
-    let id = path_uuid("member_id", member_id)?;
-    let hid = household_id(state, user).await?;
-    sqlx::query("SELECT * FROM family_members WHERE id = ? AND household_id = ?")
-        .bind(&id)
-        .bind(&hid)
-        .fetch_optional(&state.pool)
-        .await?
-        .ok_or_else(|| ApiError::not_found("Member not found"))
+    crate::auth::scoped_member(state, user, member_id).await
 }
 
 async fn list_members(State(state): State<SharedState>, user: User) -> ApiResult<Json<Value>> {

@@ -18,6 +18,7 @@ pub struct Config {
     pub frontend: Option<crate::routes::spa::Frontend>,
     pub access_token_minutes: i64,
     pub refresh_token_days: i64,
+    pub max_file_size_mb: u64,
     pub rate_limit_auth: usize,
     pub rate_limit_window_seconds: u64,
 }
@@ -66,6 +67,10 @@ impl Config {
                 })
                 .transpose()?
                 .unwrap_or(7),
+            max_file_size_mb: get("MAX_FILE_SIZE_MB")
+                .map(|v| v.parse().map_err(|_| "MAX_FILE_SIZE_MB must be an integer"))
+                .transpose()?
+                .unwrap_or(25),
             rate_limit_auth: get("RATE_LIMIT_AUTH")
                 .map(|v| v.parse().map_err(|_| "RATE_LIMIT_AUTH must be an integer"))
                 .transpose()?

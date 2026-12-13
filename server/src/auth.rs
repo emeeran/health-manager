@@ -142,6 +142,23 @@ pub async fn registration_open(state: &SharedState) -> ApiResult<bool> {
     Ok(any.is_none())
 }
 
+/// A family member row, 404 ("Member not found") unless it belongs to the
+/// caller's household (port of `deps.get_scoped_member`).
+pub async fn scoped_member(
+    state: &SharedState,
+    user: &User,
+    member_id: &str,
+) -> ApiResult<sqlx::sqlite::SqliteRow> {
+    let id = crate::validate::path_uuid("member_id", member_id)?;
+    let hid = household_id(state, user).await?;
+    sqlx::query("SELECT * FROM family_members WHERE id = ? AND household_id = ?")
+        .bind(&id)
+        .bind(&hid)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(|| ApiError::not_found("Member not found"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,3 +173,4 @@ mod tests {
         assert_eq!(cookie(&h, "nope"), None);
     }
 }
+

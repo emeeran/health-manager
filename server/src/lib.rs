@@ -14,8 +14,12 @@ pub mod crypto;
 pub mod db;
 pub mod embedded;
 pub mod error;
+pub mod lab_trends;
+pub mod model;
+pub mod pyjson;
 pub mod ratelimit;
 pub mod routes;
+pub mod storage;
 pub mod validate;
 
 use std::sync::Arc;
@@ -82,7 +86,9 @@ pub fn router(state: SharedState) -> Router {
             HeaderValue::from_static(value),
         )
     };
-    app.layer(header("content-security-policy", CSP))
+    // General API payload cap (MAX_REQUEST_SIZE_MB); uploads raise it per route.
+    app.layer(axum::extract::DefaultBodyLimit::max(50 * 1024 * 1024))
+        .layer(header("content-security-policy", CSP))
         .layer(header("x-content-type-options", "nosniff"))
         .layer(header("referrer-policy", "strict-origin-when-cross-origin"))
         .layer(header("x-frame-options", "SAMEORIGIN"))
