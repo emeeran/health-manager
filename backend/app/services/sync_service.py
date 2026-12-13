@@ -16,12 +16,15 @@ import re
 import socket
 import tarfile
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any, cast
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select, text
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -138,7 +141,7 @@ def lan_addresses() -> list[str]:
         probe.close()
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            found.append(info[4][0])
+            found.append(str(info[4][0]))
     except OSError:
         pass
     return sorted({ip for ip in found if not ip.startswith("127.")})
@@ -204,7 +207,7 @@ def peer_urls(peer: SyncPeer) -> list[str]:
 
 
 async def db_now(db: AsyncSession) -> str:
-    return await db.scalar(text(f"SELECT {NOW}"))
+    return str(await db.scalar(text(f"SELECT {NOW}")))
 
 
 async def _columns(db: AsyncSession, table: str) -> list[str]:
@@ -310,7 +313,7 @@ async def apply_changes(db: AsyncSession, peer: SyncPeer, cs: dict) -> dict:
                 f"ON CONFLICT(id) DO UPDATE SET "
                 + ", ".join(f"{c} = excluded.{c}" for c in cols if c != "id")
             )
-            result = await db.execute(text(sql), names)
+            result = cast(CursorResult[Any], await db.execute(text(sql), names))
             if result.rowcount == 0:  # another unique key already holds it
                 skipped += 1
                 continue
@@ -322,21 +325,22 @@ async def apply_changes(db: AsyncSession, peer: SyncPeer, cs: dict) -> dict:
             applied += 1
             applied_ids.setdefault(table, set()).add(rid)
     for tb in cs.get("tombstones") or []:
-        table, rid, at = (tb.get("table"), tb.get("row_id"), tb.get("deleted_at")) if isinstance(tb, dict) else (None, None, None)
-        if table not in SYNCED_TABLES or not isinstance(rid, str) or not isinstance(at, str):
+        fields = tb if isinstance(tb, dict) else {}
+        t_name, t_id, t_at = fields.get("table"), fields.get("row_id"), fields.get("deleted_at")
+        if t_name not in SYNCED_TABLES or not isinstance(t_id, str) or not isinstance(t_at, str):
             skipped += 1
             continue
-        extra = ", content_hash, file_path" if table == "attachments" else ""
+        extra = ", content_hash, file_path" if t_name == "attachments" else ""
         local = (
-            await db.execute(text(f"SELECT sync_updated_at{extra} FROM {table} WHERE id = :id"), {"id": rid})
+            await db.execute(text(f"SELECT sync_updated_at{extra} FROM {t_name} WHERE id = :id"), {"id": t_id})
         ).first()
-        if local is not None and local[0] is not None and local[0] > at:
+        if local is not None and local[0] is not None and local[0] > t_at:
             skipped += 1
             continue
         if local is not None:
-            if table == "attachments":
+            if t_name == "attachments":
                 gc_files.append((local[1], local[2]))
-            await db.execute(text(f"DELETE FROM {table} WHERE id = :id"), {"id": rid})
+            await db.execute(text(f"DELETE FROM {t_name} WHERE id = :id"), {"id": t_id})
             removed += 1
             set_clause = "deleted_at = excluded.deleted_at"
         else:
@@ -346,7 +350,7 @@ async def apply_changes(db: AsyncSession, peer: SyncPeer, cs: dict) -> dict:
                 "INSERT INTO sync_tombstones (table_name, row_id, deleted_at) VALUES (:t, :id, :at) "
                 f"ON CONFLICT(table_name, row_id) DO UPDATE SET {set_clause}"
             ),
-            {"t": table, "id": rid, "at": at},
+            {"t": t_name, "id": t_id, "at": t_at},
         )
     generated = cs.get("generated_at")
     if isinstance(generated, str):
@@ -367,7 +371,9 @@ async def apply_changes(db: AsyncSession, peer: SyncPeer, cs: dict) -> dict:
 # ── attachment files ───────────────────────────────────────────────────
 
 
-async def blob_paths(db: AsyncSession, peer: SyncPeer, hashes: list[str] | None = None) -> dict[str, str]:
+async def blob_paths(
+    db: AsyncSession, peer: SyncPeer, hashes: Collection[str] | None = None
+) -> dict[str, str]:
     """content_hash → file_path for the paired household's attachments."""
     rows = await db.execute(
         text(f"SELECT DISTINCT content_hash, file_path FROM attachments WHERE {SCOPE['attachments']}"),

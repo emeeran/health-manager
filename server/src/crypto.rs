@@ -186,11 +186,11 @@ pub fn decode_access_token(secret: &str, token: &str) -> Option<serde_json::Valu
 mod tests {
     use super::*;
 
-    const FERNET_KEY: &str = "cw_0x689RpI-jtRR7oE8h_eQsKImvJapLeSbXpwF4e4=";
-
     #[test]
     fn fernet_roundtrip_and_legacy_plaintext() {
-        let c = Cipher::new(FERNET_KEY, "secret").unwrap();
+        // Generated, not hardcoded: secret scanners flag literal Fernet keys.
+        let key = fernet::Fernet::generate_key();
+        let c = Cipher::new(&key, "secret").unwrap();
         let token = c.encrypt_opt(Some("0123")).unwrap();
         assert!(token.starts_with("gAAAAA"));
         assert_eq!(c.decrypt_opt(Some(token)).as_deref(), Some("0123"));
@@ -207,7 +207,7 @@ mod tests {
         // Written with only SECRET_KEY set, read back after ENCRYPTION_KEY is added.
         let dev = Cipher::new("", "dev-secret").unwrap();
         let token = dev.encrypt_opt(Some("x")).unwrap();
-        let later = Cipher::new(FERNET_KEY, "dev-secret").unwrap();
+        let later = Cipher::new(&fernet::Fernet::generate_key(), "dev-secret").unwrap();
         assert_eq!(later.decrypt_opt(Some(token)).as_deref(), Some("x"));
     }
 
