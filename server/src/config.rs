@@ -30,6 +30,15 @@ pub struct Config {
     pub backup_retention_days: i64,
     /// Run the periodic jobs (`jobs.rs`).
     pub run_scheduler: bool,
+    /// Device sync listener port on all interfaces (docs/SYNC.md).
+    pub sync_port: u16,
+    /// false: never open the sync listener.
+    pub sync_listen: bool,
+    /// Base URLs for pairing codes instead of the detected LAN address.
+    pub sync_advertise_urls: Vec<String>,
+    /// First choice for "Save sync file" (else Downloads, else
+    /// `data_dir/sync-exports`).
+    pub sync_export_dir: Option<PathBuf>,
 }
 
 impl Config {
@@ -87,6 +96,13 @@ impl Config {
                 .transpose()?
                 .unwrap_or(30),
             run_scheduler: get("RUN_SCHEDULER").map(|v| parse_bool(&v)).transpose()?.unwrap_or(true),
+            sync_port: get("SYNC_PORT")
+                .map(|v| v.parse().map_err(|_| "SYNC_PORT must be a port number"))
+                .transpose()?
+                .unwrap_or(8766),
+            sync_listen: get("SYNC_LISTEN").map(|v| parse_bool(&v)).transpose()?.unwrap_or(true),
+            sync_advertise_urls: split_urls(get("SYNC_ADVERTISE_URLS")),
+            sync_export_dir: get("SYNC_EXPORT_DIR").map(PathBuf::from),
             refill_alert_days: get("REFILL_ALERT_DAYS")
                 .map(|v| v.parse().map_err(|_| "REFILL_ALERT_DAYS must be an integer"))
                 .transpose()?
@@ -136,6 +152,15 @@ fn sqlite_path(url: &str) -> Result<PathBuf, String> {
     Err(format!(
         "only sqlite DATABASE_URLs are supported, got {url:?}"
     ))
+}
+
+/// Comma-separated base URLs, trailing slashes dropped.
+pub fn split_urls(raw: Option<String>) -> Vec<String> {
+    raw.unwrap_or_default()
+        .split(',')
+        .map(|u| u.trim().trim_end_matches('/').to_string())
+        .filter(|u| !u.is_empty())
+        .collect()
 }
 
 #[cfg(test)]

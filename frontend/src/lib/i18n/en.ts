@@ -37,6 +37,7 @@ export const en = {
       general: "General",
       household: "Household",
       data: "Data",
+      sync: "Sync",
     },
     general: {
       heading: "General",
@@ -50,6 +51,50 @@ export const en = {
       languageHint:
         "Languages marked partial translate navigation and settings only; the rest of the app stays in English.",
       languagePartial: "partial",
+    },
+    sync: {
+      heading: "Sync between devices",
+      description:
+        "Keep this device and your phone or computer in step. Changes from either side are merged; if the same item was edited on both, the later edit wins.",
+      deviceName: "This device's name",
+      wifi: "Sync over Wi-Fi",
+      wifiHint:
+        "Paired devices on the same Wi-Fi network can sync with this one while the app is open.",
+      reachableAt: "Reachable at",
+      notReachable: "Not reachable from other devices",
+      pairHeading: "Pair a device",
+      showCode: "Show pairing code",
+      hideCode: "Done",
+      codeHelp:
+        "On the other device open Settings → Sync, then scan this code — or copy it and paste it there.",
+      copy: "Copy code",
+      copied: "Copied",
+      scan: "Scan code",
+      pastePlaceholder: "Paste a pairing code (hmsync1:…)",
+      pair: "Pair",
+      devices: "Paired devices",
+      noDevices: "No devices paired yet.",
+      waiting: "Waiting for the other device",
+      lastSync: "Last synced",
+      never: "Never synced",
+      syncNow: "Sync now",
+      syncFile: "Save sync file",
+      remove: "Remove",
+      removeTitle: "Stop syncing with {name}?",
+      removeMessage:
+        "Data already synced stays on both devices. You can pair again at any time.",
+      fileHeading: "No shared Wi-Fi?",
+      fileHelp:
+        "Save a sync file for the other device, move it there (USB, email, cloud drive) and import it — then do the same in the other direction.",
+      importFile: "Import sync file",
+      savedTo: "Sync file saved to {path}",
+      synced:
+        "Synced with {name}: received {received} changes and {files} files, sent {sent} changes.",
+      imported: "Imported from {name}: {received} changes and {files} files.",
+      paired: "Paired with {name}.",
+      pairedOffline:
+        "Paired with {name}, but it couldn't be reached over Wi-Fi. Sync once both devices are on the same network, or use a sync file.",
+      failed: "Sync failed.",
     },
     data: {
       heading: "Data",

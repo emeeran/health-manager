@@ -23,6 +23,9 @@ os.environ.setdefault("ALLOW_REGISTRATION", "true")
 # app whose limiters are retuned in place.
 os.environ.setdefault("RATE_LIMIT_GENERAL", "1000000")
 os.environ.setdefault("RATE_LIMIT_AUTH", "1000000")
+# Sync listener only where a test opens it (tests/test_sync_cross.py).
+os.environ.setdefault("SYNC_LISTEN", "false")
+os.environ.setdefault("SYNC_EXPORT_DIR", tempfile.mkdtemp(prefix="hm-sync-exports-"))
 
 _dbfile = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{_dbfile.name}")
@@ -50,10 +53,12 @@ from app.core.database import Base, engine  # noqa: E402
 @pytest_asyncio.fixture(autouse=True)
 async def db_tables():
     from app import models  # noqa: F401
+    from app.core import sync_schema
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(sync_schema.install)
     yield
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)

@@ -5,8 +5,11 @@ shell (`desktop/`, `src/mobile.rs`) runs this crate in-process instead of the
 PyInstaller sidecar. It serves the same `/api/v1` contract (docs/PLAN.md)
 over a SQLite database in the **same on-disk format** as `backend/`:
 
-- schema = alembic head `fe5f6a7b8c9d` (`schema/head.sql`, generated from
-  `alembic upgrade head`); other revisions are refused, never guessed at;
+- schema = alembic head `a0c1d2e3f4a5` (`schema/head.sql`); later alembic
+  migrations are copied to `schema/migrations/` and applied in order; other
+  revisions are refused, never guessed at. Both are generated from the
+  Python side (`cd backend && uv run python -m app.core.rust_schema`) and
+  `tests/test_rust_schema.py` fails if they drift;
 - UUIDs CHAR(32) hex, naive-UTC datetimes, Fernet-encrypted columns,
   passlib-compatible argon2 hashes, PyJWT-compatible HS256 tokens;
 - data dir layout `config.env` + `data/health.db` + `data/attachments/`.
@@ -47,6 +50,7 @@ cd backend && HM_PARITY_SERVER=../server/target/release/hm-server \
 | medications, adherence, reminders, notifications | ported, parity tests pass |
 | dashboard, database (maintenance), backup/restore | ported, parity tests pass |
 | scheduler jobs | ported; covered by Rust unit tests (the Python job tests call Python directly) |
+| sync, sync_host (device sync, `src/sync.rs`, `src/routes/sync.rs`) | ported, parity tests pass; Python ⇄ Rust syncs in `tests/test_sync_cross.py` |
 
 Backup archives are interchangeable: an archive made by either backend
 restores in the other (checked by hand: Rust archive → Python
@@ -58,4 +62,7 @@ storage root) that a separate server process cannot see.
 dumped as JSON; re-export it when the Python table changes.
 
 Not ported on purpose: per-IP rate limits and the request-size tiers
-(the server listens on 127.0.0.1 inside the app only).
+(the app server listens on 127.0.0.1 inside the app only). The device-sync
+listener (`0.0.0.0:SYNC_PORT`, only while Wi-Fi sync is on) serves
+`/sync/v1/*` alone, and every body there is sealed to a pairing key
+(docs/SYNC.md).

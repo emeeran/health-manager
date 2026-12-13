@@ -22,6 +22,7 @@ pub mod pyjson;
 pub mod ratelimit;
 pub mod routes;
 pub mod storage;
+pub mod sync;
 pub mod validate;
 
 use std::sync::Arc;
@@ -41,6 +42,8 @@ pub struct AppState {
     pub dummy_hash: String,
     /// Per-username login attempts, across all client addresses.
     pub login_limiter: ratelimit::SlidingWindow,
+    /// The LAN sync listener while Wi-Fi sync is on (`sync.rs`).
+    pub sync_listener: tokio::sync::Mutex<sync::Listener>,
 }
 
 pub type SharedState = Arc<AppState>;
@@ -70,11 +73,13 @@ pub async fn init(cfg: Config) -> Result<SharedState, String> {
         ),
         cfg,
         dummy_hash,
+        sync_listener: Default::default(),
     }))
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'; \
+font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; \
+frame-ancestors 'self'; \
 base-uri 'self'; form-action 'self'";
 
 pub fn router(state: SharedState) -> Router {
@@ -106,9 +111,16 @@ pub async fn serve(
 ) -> std::io::Result<()> {
     let pool = state.pool.clone();
     let jobs = state.cfg.run_scheduler.then(|| tokio::spawn(jobs::scheduler(state.clone())));
-    let result = axum::serve(listener, router(state))
+    if let Ok(mut conn) = state.pool.acquire().await
+        && sync::lan_enabled(&mut conn).await.unwrap_or(false)
+    {
+        drop(conn);
+        sync::start_listener(&state).await;
+    }
+    let result = axum::serve(listener, router(state.clone()))
         .with_graceful_shutdown(shutdown)
         .await;
+    sync::stop_listener(&state).await;
     if let Some(jobs) = jobs {
         jobs.abort();
     }

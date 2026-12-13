@@ -1,7 +1,24 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "app": {
-    "trayIcon": null
+    "trayIcon": null,
+    "security": {
+      "capabilities": [
+        "default",
+        {
+          "identifier": "pairing-scanner",
+          "description": "Lets the app page (served by the in-process backend on 127.0.0.1) scan sync pairing QR codes with the camera.",
+          "windows": ["main"],
+          "remote": { "urls": ["http://127.0.0.1:*"] },
+          "permissions": [
+            "barcode-scanner:allow-scan",
+            "barcode-scanner:allow-cancel",
+            "barcode-scanner:allow-check-permissions",
+            "barcode-scanner:allow-request-permissions"
+          ]
+        }
+      ]
+    }
   },
   "bundle": {
     "targets": null,

@@ -69,6 +69,8 @@ fn quit_app(app: tauri::AppHandle) {
 
 pub fn main() {
     tauri::Builder::default()
+        // Pairing QR codes for device sync (Settings → Sync).
+        .plugin(tauri_plugin_barcode_scanner::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;

@@ -3,10 +3,11 @@ import { useState } from "react";
 import { DataSection } from "../components/settings/data-section";
 import { GeneralSection } from "../components/settings/general-section";
 import { HouseholdSection } from "../components/settings/household-section";
+import { SyncSection } from "../components/settings/sync-section";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
 
-const TABS = ["general", "household", "data"] as const;
+const TABS = ["general", "household", "sync", "data"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -51,6 +52,7 @@ export default function Settings() {
       <div role="tabpanel">
         {tab === "general" && <GeneralSection />}
         {tab === "household" && <HouseholdSection />}
+        {tab === "sync" && <SyncSection />}
         {tab === "data" && <DataSection />}
       </div>
     </div>

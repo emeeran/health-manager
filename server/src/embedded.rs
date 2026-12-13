@@ -120,6 +120,10 @@ pub fn config_for(data_dir: &Path) -> Result<Config, String> {
         backup_copy_dir: None,
         backup_retention_days: 30,
         run_scheduler: true,
+        sync_port: opt("SYNC_PORT").and_then(|v| v.parse().ok()).unwrap_or(8766),
+        sync_listen: true,
+        sync_advertise_urls: crate::config::split_urls(opt("SYNC_ADVERTISE_URLS")),
+        sync_export_dir: opt("SYNC_EXPORT_DIR").map(PathBuf::from),
     };
     cfg.validate()?;
     Ok(cfg)
