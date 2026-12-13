@@ -10,8 +10,8 @@ from app.core.config import get_settings
 
 pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
 
-JWT_ISSUER = "health-manager-v2"
-JWT_AUDIENCE = "health-manager-v2-web"
+JWT_ISSUER = "health-manager"
+JWT_AUDIENCE = "health-manager-web"
 
 
 def hash_password(password: str) -> str:

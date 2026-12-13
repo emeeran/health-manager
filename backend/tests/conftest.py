@@ -32,7 +32,7 @@ os.environ.setdefault("DATABASE_URL", f"sqlite+aiosqlite:///{_dbfile.name}")
 # lock relative to the CWD, and several jobs under test delete files there —
 # from backend/ that would be the developer's real data. This also keeps the
 # developer's backend/.env out of the test settings.
-_workdir = tempfile.mkdtemp(prefix="hmv2-tests-")
+_workdir = tempfile.mkdtemp(prefix="hm-tests-")
 os.chdir(_workdir)
 os.environ["STORAGE_PATH"] = os.path.join(_workdir, "data", "attachments")
 

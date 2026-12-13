@@ -135,12 +135,9 @@ export function Sidebar() {
       >
         <AppLogo className="size-9 shrink-0" />
         {!collapsed && (
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-semibold">
-              Family Health Manager
-            </p>
-            <p className="text-xs text-muted-foreground">v2</p>
-          </div>
+          <p className="min-w-0 truncate text-sm font-semibold leading-tight">
+            Family Health Manager
+          </p>
         )}
         <button
           type="button"

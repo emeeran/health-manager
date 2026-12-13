@@ -109,7 +109,7 @@ lock["packages"][""]["version"] = version
 report(rel, old, json.dumps(lock, indent=2) + "\n")
 
 # The project's own entry: the version line right after its name.
-for rel, name in (("backend/uv.lock", "health-manager-v2"),
+for rel, name in (("backend/uv.lock", "health-manager"),
                   ("desktop/Cargo.lock", "health-manager-desktop")):
     old = (root / rel).read_text()
     new = re.sub(rf'(name = "{name}"\nversion = ")[^"]+(")',

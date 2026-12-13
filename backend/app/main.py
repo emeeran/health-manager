@@ -65,7 +65,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
-        title="Family Health Manager v2",
+        title="Family Health Manager",
         version="0.1.0",
         debug=settings.DEBUG,
         lifespan=lifespan,

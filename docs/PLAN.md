@@ -1,4 +1,4 @@
-# health-manager-v2 — Clean-Room Build Plan
+# health-manager — Clean-Room Build Plan
 
 Rebuild of the Family Health Manager (backend + frontend) from the
 replication blueprint in the original repo's `docs/REPLICATION.md`.

@@ -1,4 +1,4 @@
-# health-manager-v2 — Full-Parity Task List
+# health-manager — Full-Parity Task List
 
 Derived from the original repo's `docs/REPLICATION.md` (v1.5.58). Extends
 `docs/PLAN.md`: phases 0–7 are done; phases 8–14 close every remaining gap

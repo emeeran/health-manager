@@ -1,4 +1,4 @@
-# Family Health Manager v2
+# Family Health Manager
 
 Self-hosted, privacy-first health record manager for you and your family:
 chronic conditions, doctor visits, lab results, prescriptions with a dosing
