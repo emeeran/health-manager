@@ -112,6 +112,7 @@ pub fn config_for(data_dir: &Path) -> Result<Config, String> {
         frontend: default_frontend(),
         access_token_minutes: 30,
         refresh_token_days: 7,
+        max_file_size_mb: 25,
         rate_limit_auth: 10,
         rate_limit_window_seconds: 60,
     };

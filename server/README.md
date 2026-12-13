@@ -41,12 +41,15 @@ cd backend && HM_PARITY_SERVER=../server/target/release/hm-server \
 | Python router | Status |
 |---|---|
 | health, auth (incl. per-username login throttle), household, members | ported, parity tests pass |
-| providers, member_emergency, member_history | todo |
-| records, attachments (+ thumbnails, dedup) | todo |
-| vitals, labs (+ trends, reference ranges), conditions, allergies | todo |
-| medications, adherence, reminders, appointments, notifications | todo |
+| providers, member_emergency, member_history | ported, parity tests pass |
+| records, attachments (+ thumbnails, dedup) | ported, parity tests pass |
+| vitals, labs (+ trends, reference ranges), conditions, allergies, appointments | ported, parity tests pass |
+| medications, adherence, reminders, notifications | todo |
 | dashboard, database (maintenance), backup/restore | todo |
 | scheduler jobs | todo |
+
+`assets/reference_ranges.json` is `app.core.reference_ranges.all_ranges()`
+dumped as JSON; re-export it when the Python table changes.
 
 Not ported on purpose: per-IP rate limits and the request-size tiers
 (the server listens on 127.0.0.1 inside the app only).
