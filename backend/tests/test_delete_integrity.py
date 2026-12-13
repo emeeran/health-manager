@@ -3,6 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
+import pytest
 from sqlalchemy import func, select
 
 from app.core import storage
@@ -56,6 +57,7 @@ async def _count(session_factory, model, **where) -> int:
         return await s.scalar(stmt)
 
 
+@pytest.mark.python_only
 async def test_member_delete_removes_all_owned_rows_and_files(
     auth_client, session_factory, tmp_path, monkeypatch
 ):

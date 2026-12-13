@@ -214,6 +214,11 @@ static RANGES: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../assets/reference_ranges.json")).expect("valid reference ranges")
 });
 
+/// The full reference-range table (`all_ranges()`).
+pub fn reference_ranges_json() -> &'static Value {
+    &RANGES
+}
+
 async fn reference_ranges(_user: User, RawQuery(raw): RawQuery) -> ApiResult<Json<Value>> {
     let q = Query::new(raw);
     let Some(section) = q.get_raw("type") else { return Ok(Json(RANGES.clone())) };

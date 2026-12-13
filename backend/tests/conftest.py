@@ -91,7 +91,7 @@ def parity_server():
         port = s.getsockname()[1]
     proc = subprocess.Popen(
         [binary],
-        env={**os.environ, "HM_PORT": str(port), "RUST_LOG": "warn"},
+        env={**os.environ, "HM_PORT": str(port), "RUST_LOG": "warn", "RUN_SCHEDULER": "false"},
         cwd=_workdir,
     )
     url = f"http://127.0.0.1:{port}"
