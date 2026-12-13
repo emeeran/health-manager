@@ -45,6 +45,6 @@ desktop/binaries/*
 !desktop/binaries/.gitkeep
 desktop/target/
 server/target/
-desktop/gen/
+desktop/gen/schemas/
 backend/build/
 backend/dist/
