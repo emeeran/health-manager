@@ -9,7 +9,7 @@ CREATE TABLE allergies (
 	severity VARCHAR(16) NOT NULL, 
 	reaction TEXT, 
 	verified BOOLEAN NOT NULL, 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(member_id) REFERENCES family_members (id)
 );
@@ -24,7 +24,7 @@ CREATE TABLE appointments (
 	status VARCHAR(16) NOT NULL, 
 	record_id CHAR(32), 
 	notified_at DATETIME, 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(member_id) REFERENCES family_members (id), 
 	FOREIGN KEY(provider_id) REFERENCES providers (id), 
@@ -39,7 +39,7 @@ CREATE TABLE attachments (
 	mime VARCHAR(100) NOT NULL, 
 	original_name TEXT NOT NULL, 
 	encrypted BOOLEAN NOT NULL, 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(record_id) REFERENCES health_records (id)
 );
@@ -53,7 +53,7 @@ CREATE TABLE condition_episodes (
 	resolution_date DATE, 
 	notes TEXT, 
 	tracked_labs TEXT, 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(member_id) REFERENCES family_members (id)
 );
@@ -73,7 +73,7 @@ CREATE TABLE family_members (
 	blood_group VARCHAR(8), 
 	emergency_contact_name TEXT, 
 	emergency_contact_phone TEXT, 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(household_id) REFERENCES households (id)
 );
@@ -95,7 +95,7 @@ CREATE TABLE health_records (
 	content_hash VARCHAR(64), 
 	merged_into_id CHAR(32), 
 	is_deleted BOOLEAN NOT NULL, 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(member_id) REFERENCES family_members (id), 
 	FOREIGN KEY(provider_id) REFERENCES providers (id), 
@@ -136,7 +136,7 @@ CREATE TABLE lab_results (
 	ref_high_num FLOAT, 
 	flag VARCHAR(10), 
 	record_date DATE, 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(member_id) REFERENCES family_members (id), 
 	FOREIGN KEY(record_id) REFERENCES health_records (id)
@@ -159,7 +159,7 @@ CREATE TABLE medications (
 	condition_id CHAR(32), 
 	provider_name TEXT, 
 	notes TEXT, 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(member_id) REFERENCES family_members (id), 
 	FOREIGN KEY(record_id) REFERENCES health_records (id), 
@@ -181,7 +181,7 @@ CREATE TABLE provider_assignments (
 	member_id CHAR(32) NOT NULL, 
 	provider_id CHAR(32) NOT NULL, 
 	uhid VARCHAR(64), 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	CONSTRAINT uq_member_provider UNIQUE (member_id, provider_id), 
 	FOREIGN KEY(member_id) REFERENCES family_members (id), 
@@ -195,7 +195,7 @@ CREATE TABLE providers (
 	hospital VARCHAR(200), 
 	phone TEXT, 
 	notes VARCHAR(1000), 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(household_id) REFERENCES households (id)
 );
@@ -218,9 +218,34 @@ CREATE TABLE reminders (
 	remind_at DATETIME NOT NULL, 
 	repeat VARCHAR(16) NOT NULL, 
 	done BOOLEAN NOT NULL, 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(member_id) REFERENCES family_members (id)
+);
+CREATE TABLE sync_meta (
+	"key" VARCHAR(64) NOT NULL, 
+	value TEXT, 
+	PRIMARY KEY ("key")
+);
+CREATE TABLE sync_peers (
+	id CHAR(32) NOT NULL, 
+	device_id VARCHAR(64), 
+	name VARCHAR(100) NOT NULL, 
+	sync_key TEXT NOT NULL, 
+	urls TEXT, 
+	household_id CHAR(32) NOT NULL, 
+	recv_mark VARCHAR(32), 
+	sent_ack VARCHAR(32), 
+	last_sync_at DATETIME, 
+	last_error TEXT, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	PRIMARY KEY (id)
+);
+CREATE TABLE sync_tombstones (
+	table_name VARCHAR(64) NOT NULL, 
+	row_id VARCHAR(64) NOT NULL, 
+	deleted_at VARCHAR(32) NOT NULL, 
+	PRIMARY KEY (table_name, row_id)
 );
 CREATE TABLE users (
 	id CHAR(32) NOT NULL, 
@@ -242,7 +267,7 @@ CREATE TABLE vital_measurements (
 	glucose_context VARCHAR(20), 
 	measured_at DATETIME NOT NULL, 
 	source VARCHAR(50), 
-	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, sync_updated_at VARCHAR(32), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(member_id) REFERENCES family_members (id), 
 	FOREIGN KEY(record_id) REFERENCES health_records (id)
@@ -282,8 +307,46 @@ CREATE INDEX ix_refresh_tokens_user_id ON refresh_tokens (user_id);
 CREATE INDEX ix_reminders_done ON reminders (done);
 CREATE INDEX ix_reminders_member_id ON reminders (member_id);
 CREATE INDEX ix_reminders_remind_at ON reminders (remind_at);
+CREATE INDEX ix_sync_peers_device_id ON sync_peers (device_id);
+CREATE INDEX ix_sync_tombstones_deleted_at ON sync_tombstones (deleted_at);
 CREATE UNIQUE INDEX ix_users_username ON users (username);
 CREATE INDEX ix_vital_measurements_measured_at ON vital_measurements (measured_at);
 CREATE INDEX ix_vital_measurements_member_id ON vital_measurements (member_id);
 CREATE INDEX ix_vital_measurements_record_id ON vital_measurements (record_id);
 CREATE INDEX ix_vital_measurements_vital_type ON vital_measurements (vital_type);
+CREATE TRIGGER sync_del_allergies AFTER DELETE ON allergies BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('allergies', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_appointments AFTER DELETE ON appointments BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('appointments', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_attachments AFTER DELETE ON attachments BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('attachments', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_condition_episodes AFTER DELETE ON condition_episodes BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('condition_episodes', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_family_members AFTER DELETE ON family_members BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('family_members', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_health_records AFTER DELETE ON health_records BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('health_records', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_lab_results AFTER DELETE ON lab_results BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('lab_results', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_medications AFTER DELETE ON medications BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('medications', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_provider_assignments AFTER DELETE ON provider_assignments BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('provider_assignments', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_providers AFTER DELETE ON providers BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('providers', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_reminders AFTER DELETE ON reminders BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('reminders', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_del_vital_measurements AFTER DELETE ON vital_measurements BEGIN INSERT OR REPLACE INTO sync_tombstones (table_name, row_id, deleted_at) VALUES ('vital_measurements', OLD.id, strftime('%Y-%m-%d %H:%M:%f', 'now')); END;
+CREATE TRIGGER sync_ins_allergies AFTER INSERT ON allergies WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE allergies SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_appointments AFTER INSERT ON appointments WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE appointments SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_attachments AFTER INSERT ON attachments WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE attachments SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_condition_episodes AFTER INSERT ON condition_episodes WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE condition_episodes SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_family_members AFTER INSERT ON family_members WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE family_members SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_health_records AFTER INSERT ON health_records WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE health_records SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_lab_results AFTER INSERT ON lab_results WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE lab_results SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_medications AFTER INSERT ON medications WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE medications SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_provider_assignments AFTER INSERT ON provider_assignments WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE provider_assignments SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_providers AFTER INSERT ON providers WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE providers SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_reminders AFTER INSERT ON reminders WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE reminders SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_ins_vital_measurements AFTER INSERT ON vital_measurements WHEN NEW.sync_updated_at IS NULL BEGIN UPDATE vital_measurements SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_allergies AFTER UPDATE ON allergies WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE allergies SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_appointments AFTER UPDATE ON appointments WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE appointments SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_attachments AFTER UPDATE ON attachments WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE attachments SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_condition_episodes AFTER UPDATE ON condition_episodes WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE condition_episodes SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_family_members AFTER UPDATE ON family_members WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE family_members SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_health_records AFTER UPDATE ON health_records WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE health_records SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_lab_results AFTER UPDATE ON lab_results WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE lab_results SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_medications AFTER UPDATE ON medications WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE medications SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_provider_assignments AFTER UPDATE ON provider_assignments WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE provider_assignments SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_providers AFTER UPDATE ON providers WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE providers SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_reminders AFTER UPDATE ON reminders WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE reminders SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;
+CREATE TRIGGER sync_upd_vital_measurements AFTER UPDATE ON vital_measurements WHEN NEW.sync_updated_at IS OLD.sync_updated_at BEGIN UPDATE vital_measurements SET sync_updated_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE rowid = NEW.rowid; END;

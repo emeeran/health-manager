@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from app.core.config import get_settings
-from app.core.database import create_tables
+from app.core.database import SessionLocal, create_tables
 from app.routers import (
     adherence,
     appointments,
@@ -33,6 +33,7 @@ from app.routers import (
     records,
     reference_ranges,
     reminders,
+    sync,
     vitals,
 )
 
@@ -57,8 +58,15 @@ async def lifespan(app: FastAPI):
     from app.core.scheduler import start_scheduler, stop_scheduler
 
     start_scheduler()
+    from app.services import sync_listener
+    from app.services.sync_service import lan_enabled
+
+    async with SessionLocal() as db:
+        if await lan_enabled(db):
+            await sync_listener.start()
     logger.info("Startup complete (env=%s)", settings.APP_ENV)
     yield
+    await sync_listener.stop()
     stop_scheduler()
 
 
@@ -110,6 +118,7 @@ def create_app() -> FastAPI:
     app.include_router(appointments.upcoming_router, prefix="/api/v1")
     app.include_router(reference_ranges.router, prefix="/api/v1")
     app.include_router(backup.router, prefix="/api/v1")
+    app.include_router(sync.router, prefix="/api/v1")
 
     if settings.SERVE_FRONTEND:
         _mount_spa(app, Path(settings.FRONTEND_DIST))

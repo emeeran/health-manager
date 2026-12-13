@@ -25,6 +25,11 @@ ends until superseded.
   react-router v7 + SWR. API client: cookie credentials, single-flight
   refresh on 401, 30 s timeout.
 - **Version source of truth**: `backend/pyproject.toml`.
+- **Device sync** (`/api/v1/sync/*`, LAN listener `/sync/v1/*` on
+  `SYNC_PORT`, `.hmsync` files, changeset format 1): pinned in
+  `docs/SYNC.md`. Env: `SYNC_PORT` (8766), `SYNC_LISTEN`,
+  `SYNC_ADVERTISE_URLS`, `SYNC_EXPORT_DIR`. Both backends implement host
+  and client.
 
 ## Scope (2026-12-07 debloat)
 

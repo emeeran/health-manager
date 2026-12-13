@@ -20,6 +20,7 @@ pub mod people;
 pub mod providers;
 pub mod records;
 pub mod spa;
+pub mod sync;
 
 use axum::Router;
 
@@ -51,5 +52,6 @@ pub fn api() -> Router<SharedState> {
         .nest("/dashboard", dashboard::router())
         .nest("/database", database::router())
         .nest("/backup", backup::router())
+        .nest("/sync", sync::router())
         .merge(attachments::router())
 }
