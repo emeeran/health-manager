@@ -55,45 +55,53 @@ export const en = {
     sync: {
       heading: "Sync between devices",
       description:
-        "Keep this device and your phone or computer in step. Changes from either side are merged; if the same item was edited on both, the later edit wins.",
+        "Pair your phone and computer once. After that they keep each other up to date whenever both apps are open on the same Wi-Fi.",
       deviceName: "This device's name",
-      wifi: "Sync over Wi-Fi",
-      wifiHint:
-        "Paired devices on the same Wi-Fi network can sync with this one while the app is open.",
-      reachableAt: "Reachable at",
-      notReachable: "Not reachable from other devices",
-      pairHeading: "Pair a device",
-      showCode: "Show pairing code",
-      hideCode: "Done",
-      codeHelp:
-        "On the other device open Settings → Sync, then scan this code — or copy it and paste it there.",
-      copy: "Copy code",
-      copied: "Copied",
-      scan: "Scan code",
-      pastePlaceholder: "Paste a pairing code (hmsync1:…)",
-      pair: "Pair",
+      autoSync: "Sync automatically over Wi-Fi",
+      autoSyncHint:
+        "Paired devices on the same Wi-Fi sync every few minutes while the app is open.",
       devices: "Paired devices",
-      noDevices: "No devices paired yet.",
-      waiting: "Waiting for the other device",
+      noDevices: "No devices paired yet. Tap Add a device to start.",
       lastSync: "Last synced",
-      never: "Never synced",
+      never: "Not synced yet",
       syncNow: "Sync now",
-      syncFile: "Save sync file",
+      synced:
+        "Synced: received {received} changes and {files} files, sent {sent} changes.",
+      addDevice: "Add a device",
+      addHelp:
+        "On the other device, open Settings → Sync and tap Add a device too. Both must be on the same Wi-Fi.",
+      searching: "Looking for devices…",
+      thisAddress: "This device's address: {address}",
+      notListed: "Not listed? Enter the other device's address:",
+      addressPlaceholder: "e.g. 192.168.1.20",
+      connect: "Connect",
+      cancel: "Cancel",
+      compareTitle: "Pairing number",
+      compare:
+        "Check that {name} shows the same number, then confirm on both devices.",
+      match: "Numbers match",
+      paired: "Paired with {name} and synced.",
+      pairedWaiting:
+        "Paired. Now tap Numbers match on {name} — the first sync starts then.",
       remove: "Remove",
       removeTitle: "Stop syncing with {name}?",
       removeMessage:
         "Data already synced stays on both devices. You can pair again at any time.",
-      fileHeading: "No shared Wi-Fi?",
+      offlineHeading: "No shared Wi-Fi?",
       fileHelp:
         "Save a sync file for the other device, move it there (USB, email, cloud drive) and import it — then do the same in the other direction.",
+      saveFileFor: "Save sync file for {name}",
       importFile: "Import sync file",
       savedTo: "Sync file saved to {path}",
-      synced:
-        "Synced with {name}: received {received} changes and {files} files, sent {sent} changes.",
       imported: "Imported from {name}: {received} changes and {files} files.",
-      paired: "Paired with {name}.",
-      pairedOffline:
-        "Paired with {name}, but it couldn't be reached over Wi-Fi. Sync once both devices are on the same network, or use a sync file.",
+      codeHelp:
+        "Not paired yet? Copy this device's pairing code, send it to the other device and paste it there.",
+      copyCode: "Copy pairing code",
+      copied: "Pairing code copied",
+      pastePlaceholder: "Paste a pairing code (hmsync1:…)",
+      pair: "Pair",
+      pairedByCode:
+        "Paired with {name}. Exchange sync files to bring both up to date.",
       failed: "Sync failed.",
     },
     data: {

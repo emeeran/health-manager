@@ -23,6 +23,8 @@ pub mod ratelimit;
 pub mod routes;
 pub mod storage;
 pub mod sync;
+pub mod sync_discovery;
+pub mod sync_pairing;
 pub mod validate;
 
 use std::sync::Arc;
@@ -44,6 +46,10 @@ pub struct AppState {
     pub login_limiter: ratelimit::SlidingWindow,
     /// The LAN sync listener while Wi-Fi sync is on (`sync.rs`).
     pub sync_listener: tokio::sync::Mutex<sync::Listener>,
+    /// "Add a device" mode and the pairing in progress.
+    pub pairing: std::sync::Mutex<sync_pairing::Pairing>,
+    /// One network sync at a time (button, timer and pairing share it).
+    pub sync_lock: tokio::sync::Mutex<()>,
 }
 
 pub type SharedState = Arc<AppState>;
@@ -74,12 +80,13 @@ pub async fn init(cfg: Config) -> Result<SharedState, String> {
         cfg,
         dummy_hash,
         sync_listener: Default::default(),
+        pairing: Default::default(),
+        sync_lock: Default::default(),
     }))
 }
 
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; \
-frame-ancestors 'self'; \
+font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'; \
 base-uri 'self'; form-action 'self'";
 
 pub fn router(state: SharedState) -> Router {

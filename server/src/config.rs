@@ -39,6 +39,11 @@ pub struct Config {
     /// First choice for "Save sync file" (else Downloads, else
     /// `data_dir/sync-exports`).
     pub sync_export_dir: Option<PathBuf>,
+    /// Sync with every paired device this often while Wi-Fi sync is on
+    /// (0 = only when asked).
+    pub sync_interval_seconds: u64,
+    /// host:port list a device search queries instead of LAN broadcast.
+    pub sync_discovery_targets: Vec<String>,
 }
 
 impl Config {
@@ -103,6 +108,11 @@ impl Config {
             sync_listen: get("SYNC_LISTEN").map(|v| parse_bool(&v)).transpose()?.unwrap_or(true),
             sync_advertise_urls: split_urls(get("SYNC_ADVERTISE_URLS")),
             sync_export_dir: get("SYNC_EXPORT_DIR").map(PathBuf::from),
+            sync_interval_seconds: get("SYNC_INTERVAL_SECONDS")
+                .map(|v| v.parse().map_err(|_| "SYNC_INTERVAL_SECONDS must be an integer"))
+                .transpose()?
+                .unwrap_or(300),
+            sync_discovery_targets: split_urls(get("SYNC_DISCOVERY_TARGETS")),
             refill_alert_days: get("REFILL_ALERT_DAYS")
                 .map(|v| v.parse().map_err(|_| "REFILL_ALERT_DAYS must be an integer"))
                 .transpose()?

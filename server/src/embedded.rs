@@ -124,6 +124,8 @@ pub fn config_for(data_dir: &Path) -> Result<Config, String> {
         sync_listen: true,
         sync_advertise_urls: crate::config::split_urls(opt("SYNC_ADVERTISE_URLS")),
         sync_export_dir: opt("SYNC_EXPORT_DIR").map(PathBuf::from),
+        sync_interval_seconds: opt("SYNC_INTERVAL_SECONDS").and_then(|v| v.parse().ok()).unwrap_or(300),
+        sync_discovery_targets: crate::config::split_urls(opt("SYNC_DISCOVERY_TARGETS")),
     };
     cfg.validate()?;
     Ok(cfg)

@@ -6,9 +6,11 @@ ENCRYPTION_KEY, exactly as a desktop and a phone would be.
 """
 
 import base64
+import json
 import os
 import secrets
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -30,12 +32,24 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+def _free_udp_tcp_port() -> int:
+    """A port free for both TCP (listener) and UDP (discovery)."""
+    while True:
+        port = _free_port()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+            try:
+                u.bind(("0.0.0.0", port))
+            except OSError:
+                continue
+        return port
+
+
 class Device:
-    def __init__(self, kind: str, workdir: Path, name: str):
+    def __init__(self, kind: str, workdir: Path, name: str, sync_port: int | None = None, find: list[int] = ()):
         self.kind = kind
         data = workdir / "data"
         data.mkdir(parents=True)
-        port, self.sync_port = _free_port(), _free_port()
+        port, self.sync_port = _free_port(), sync_port or _free_udp_tcp_port()
         env = {
             **os.environ,
             "APP_ENV": "test",
@@ -48,6 +62,9 @@ class Device:
             "SYNC_LISTEN": "true",
             "SYNC_PORT": str(self.sync_port),
             "SYNC_ADVERTISE_URLS": f"http://127.0.0.1:{self.sync_port}",
+            "SYNC_INTERVAL_SECONDS": "0",
+            # Searches ask the other test device directly (no LAN broadcast).
+            "SYNC_DISCOVERY_TARGETS": ",".join(f"127.0.0.1:{p}" for p in find) or "127.0.0.1:9",
             "HM_PORT": str(port),
             "RUST_LOG": "warn",
         }
@@ -57,6 +74,7 @@ class Device:
         else:
             cmd, cwd = [RUST], workdir
         self.proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.db_path = data / "health.db"
         self.http = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=60)
         deadline = time.monotonic() + 30
         while True:
@@ -119,10 +137,11 @@ def _pairs():
 def devices(request, tmp_path):
     started = []
     shows, scans = request.param
+    ports = (_free_udp_tcp_port(), _free_udp_tcp_port())
     try:
-        desktop = Device(shows, tmp_path / "desktop", "Desktop")
+        desktop = Device(shows, tmp_path / "desktop", "Desktop", ports[0], find=[ports[1]])
         started.append(desktop)
-        phone = Device(scans, tmp_path / "phone", "Phone")
+        phone = Device(scans, tmp_path / "phone", "Phone", ports[1], find=[ports[0]])
         started.append(phone)
         yield desktop, phone
     finally:
@@ -224,8 +243,6 @@ def test_file_only_pairing(devices):
 
 
 def _without_urls(code: str) -> str:
-    import json
-
     raw = code.removeprefix("hmsync1:")
     data = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
     data["urls"] = []
@@ -234,3 +251,62 @@ def _without_urls(code: str) -> str:
 
 def _items(body):
     return body["items"] if isinstance(body, dict) else body
+
+
+def test_add_a_device_by_discovery(devices):
+    """Both tap Add a device; the phone finds and picks the desktop; both
+    screens show the same number; once both confirm, data flows."""
+    desktop, phone = devices
+    desktop.post("/api/v1/members", {"name": "Asha"})
+    # Wi-Fi sync on but not adding a device: picking it is refused.
+    desktop.put("/api/v1/sync/settings", {"lan_enabled": True})
+    refused = phone.http.post("/api/v1/sync/pair", json={"address": f"127.0.0.1:{desktop.sync_port}"})
+    assert refused.status_code == 400 and "adding a device" in refused.json()["detail"]
+
+    assert desktop.post("/api/v1/sync/pairing-mode", {"on": True})["pairing"]["active"] is True
+    phone.post("/api/v1/sync/pairing-mode", {"on": True})
+    found = phone.get("/api/v1/sync/discover")["devices"]
+    (d,) = [x for x in found if x["name"] == "Desktop"]
+    assert d["pairing"] is True and d["paired"] is False
+    assert d["url"] == f"http://127.0.0.1:{desktop.sync_port}"
+
+    out = phone.post("/api/v1/sync/pair", {"address": d["url"]})
+    mine = out["pairing"]["session"]
+    theirs = desktop.get("/api/v1/sync/status")["pairing"]["session"]
+    assert mine["direction"] == "outgoing" and theirs["direction"] == "incoming"
+    assert mine["name"] == "Desktop" and theirs["name"] == "Phone"
+    assert len(mine["code"]) == 6 and mine["code"] == theirs["code"]
+
+    # Phone confirms first: the desktop hasn't, so no data yet.
+    first = phone.post("/api/v1/sync/pair/confirm")
+    assert first["peer"]["paired"] is True and first["synced"] is None
+    assert "Asha" not in phone.members()
+    # Desktop confirms: it syncs straight away.
+    second = desktop.post("/api/v1/sync/pair/confirm")
+    assert second["synced"]["sent"]["rows"] >= 1, second
+    assert "Asha" in phone.members()
+    st = desktop.get("/api/v1/sync/status")
+    assert st["pairing"]["active"] is False and st["pairing"]["session"] is None
+    # Discovery now marks it paired; Sync now works from the phone too.
+    assert phone.get("/api/v1/sync/discover")["devices"][0]["paired"] is True
+    phone.post("/api/v1/members", {"name": "Ravi"})
+    phone.post(f"/api/v1/sync/peers/{phone.peer_id()}/sync")
+    assert set(desktop.members()) == {"Asha", "Ravi"}
+
+
+def test_sync_finds_a_moved_device(devices):
+    """A stored address that stopped working is replaced via discovery."""
+    desktop, phone = devices
+    code = desktop.post("/api/v1/sync/pairing")["code"]
+    phone.post("/api/v1/sync/peers", {"code": code})
+    phone.post(f"/api/v1/sync/peers/{phone.peer_id()}/sync")
+    # Simulate a stale address on the phone's side.
+    phone_db = sqlite3.connect(phone.db_path)
+    phone_db.execute("UPDATE sync_peers SET urls = ?", (json.dumps(["http://127.0.0.1:9"]),))
+    phone_db.commit()
+    phone_db.close()
+    desktop.post("/api/v1/members", {"name": "After move"})
+    phone.post(f"/api/v1/sync/peers/{phone.peer_id()}/sync")
+    assert "After move" in phone.members()
+    (peer,) = phone.get("/api/v1/sync/status")["peers"]
+    assert peer["urls"][0] == f"http://127.0.0.1:{desktop.sync_port}"

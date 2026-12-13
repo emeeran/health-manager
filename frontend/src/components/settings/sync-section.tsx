@@ -3,34 +3,37 @@ import {
   Copy,
   Download,
   FileUp,
-  Link2,
   Loader2,
-  QrCode,
+  Monitor,
+  Plus,
   RefreshCw,
-  ScanLine,
   Smartphone,
   Trash2,
-  Wifi,
-  WifiOff,
+  X,
 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
-import QRCode from "react-qr-code";
 import useSWR from "swr";
 import {
+  DISCOVER_KEY,
   SYNC_STATUS_KEY,
   addPeer,
+  confirmPairing,
   createPairingCode,
+  discoverDevices,
   getSyncStatus,
   importSyncFile,
+  pairWith,
   removePeer,
   saveSyncFile,
+  setPairingMode,
   syncFileUrl,
   syncNow,
   updateSyncSettings,
+  type FoundDevice,
   type SyncPeer,
   type SyncStatus,
 } from "../../lib/api/sync";
-import { isAndroidApp, scanQrCode } from "../../lib/desktop";
+import { isAndroidApp } from "../../lib/desktop";
 import { useI18n } from "../../lib/i18n";
 import { INPUT_CLASS, errorMessage, formatDateTime } from "../../lib/utils";
 import { useConfirm } from "../shared/confirm-dialog";
@@ -55,18 +58,26 @@ export function SyncSection() {
   const s = t.settings.sync;
   const confirm = useConfirm();
   const android = isAndroidApp();
-  const [pairing, setPairing] = useState<string | null>(null);
   const { data: status, mutate } = useSWR<SyncStatus>(
     SYNC_STATUS_KEY,
     getSyncStatus,
-    // While a code is on screen, notice the other device pairing.
-    { refreshInterval: pairing ? 3000 : 0 },
+    {
+      // While adding a device, notice the other side picking this one.
+      refreshInterval: (latest) => (latest?.pairing.active ? 2000 : 0),
+    },
+  );
+  const adding = status?.pairing.active === true;
+  const session = status?.pairing.session ?? null;
+  const { data: found } = useSWR<{ devices: FoundDevice[] }>(
+    adding && !session ? DISCOVER_KEY : null,
+    discoverDevices,
+    { refreshInterval: 3000 },
   );
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [address, setAddress] = useState("");
   const [pasted, setPasted] = useState("");
-  const [copied, setCopied] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -95,69 +106,50 @@ export function SyncSection() {
     });
   }
 
-  function toggleWifi(on: boolean) {
-    void run("wifi", async () => {
-      await updateSyncSettings({ lan_enabled: on });
+  function syncAll() {
+    const peers = status?.peers.filter((p) => p.paired) ?? [];
+    void run("sync", async () => {
+      const total = { received: 0, files: 0, sent: 0 };
+      const failures: string[] = [];
+      for (const peer of peers) {
+        try {
+          const out = await syncNow(peer.id);
+          total.received += out.received.rows + out.received.tombstones;
+          total.files += out.received.blobs;
+          total.sent += out.sent.rows + out.sent.tombstones;
+        } catch (err) {
+          failures.push(errorMessage(err, s.failed));
+        }
+      }
+      if (failures.length) throw new Error(failures.join(" "));
+      return fill(s.synced, total);
+    });
+  }
+
+  function startAdding(on: boolean) {
+    void run("add", async () => {
+      await mutate(await setPairingMode(on), { revalidate: false });
       return null;
     });
   }
 
-  function showCode() {
-    void run("code", async () => {
-      const { code } = await createPairingCode();
-      setPairing(code);
-      setCopied(false);
-      return null;
-    });
-  }
-
-  async function copyCode() {
-    if (!pairing) return;
-    try {
-      await navigator.clipboard.writeText(pairing);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  function pairWith(code: string) {
+  function pick(target: string) {
     void run("pair", async () => {
-      const { peer, reachable } = await addPeer(code);
-      setPasted("");
-      return fill(reachable ? s.paired : s.pairedOffline, { name: peer.name });
+      await mutate(await pairWith(target), { revalidate: false });
+      setAddress("");
+      return null;
     });
   }
 
-  function handlePaste(event: FormEvent) {
+  function handleAddress(event: FormEvent) {
     event.preventDefault();
-    if (pasted.trim()) pairWith(pasted.trim());
+    if (address.trim()) pick(address.trim());
   }
 
-  function scan() {
-    void run("scan", async () => {
-      const code = await scanQrCode();
-      const { peer, reachable } = await addPeer(code);
-      return fill(reachable ? s.paired : s.pairedOffline, { name: peer.name });
-    });
-  }
-
-  function handleSync(peer: SyncPeer) {
-    void run(`sync:${peer.id}`, async () => {
-      const out = await syncNow(peer.id);
-      return fill(s.synced, {
-        name: peer.name,
-        received: out.received.rows + out.received.tombstones,
-        files: out.received.blobs,
-        sent: out.sent.rows + out.sent.tombstones,
-      });
-    });
-  }
-
-  function handleSaveFile(peer: SyncPeer) {
-    void run(`file:${peer.id}`, async () => {
-      const { path } = await saveSyncFile(peer.id);
-      return fill(s.savedTo, { path });
+  function handleMatch() {
+    void run("confirm", async () => {
+      const { peer, synced } = await confirmPairing();
+      return fill(synced ? s.paired : s.pairedWaiting, { name: peer.name });
     });
   }
 
@@ -175,6 +167,13 @@ export function SyncSection() {
     });
   }
 
+  function handleSaveFile(peer: SyncPeer) {
+    void run(`file:${peer.id}`, async () => {
+      const { path } = await saveSyncFile(peer.id);
+      return fill(s.savedTo, { path });
+    });
+  }
+
   function handleImport(file: File | undefined) {
     if (fileInput.current) fileInput.current.value = "";
     if (!file) return;
@@ -188,8 +187,29 @@ export function SyncSection() {
     });
   }
 
-  const pendingPairing =
-    pairing !== null && status?.peers.some((p) => !p.paired) === true;
+  function copyCode() {
+    void run("code", async () => {
+      const { code } = await createPairingCode();
+      await navigator.clipboard.writeText(code);
+      return s.copied;
+    });
+  }
+
+  function handlePaste(event: FormEvent) {
+    event.preventDefault();
+    const code = pasted.trim();
+    if (!code) return;
+    void run("paste", async () => {
+      const { peer } = await addPeer(code);
+      setPasted("");
+      return fill(s.pairedByCode, { name: peer.name });
+    });
+  }
+
+  const peers = status?.peers ?? [];
+  const paired = peers.filter((p) => p.paired);
+  const candidates = (found?.devices ?? []).filter((d) => !d.paired);
+  const myAddress = status?.urls[0]?.replace(/^https?:\/\//, "");
 
   return (
     <section
@@ -225,8 +245,191 @@ export function SyncSection() {
         </p>
       )}
 
+      {/* Paired devices + the two main actions */}
+      <div className="space-y-3">
+        <h3 className="text-sm font-semibold">{s.devices}</h3>
+        {status && peers.length === 0 && (
+          <p className="text-sm text-muted-foreground">{s.noDevices}</p>
+        )}
+        <ul className="divide-y divide-border">
+          {peers.map((peer) => (
+            <li
+              key={peer.id}
+              className="flex items-center justify-between gap-3 py-2.5"
+            >
+              <div className="flex min-w-0 items-start gap-2.5 text-sm">
+                <Monitor
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+                <div className="min-w-0">
+                  <p className="font-medium">{peer.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {peer.last_sync_at
+                      ? `${s.lastSync}: ${formatDateTime(peer.last_sync_at)}`
+                      : s.never}
+                  </p>
+                  {peer.last_error && (
+                    <p className="text-xs text-muted-foreground">
+                      {peer.last_error}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                className={BUTTON}
+                disabled={busy !== null}
+                onClick={() => void handleRemove(peer)}
+                aria-label={`${s.remove} ${peer.name}`}
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap gap-2">
+          {paired.length > 0 && (
+            <button
+              type="button"
+              className={PRIMARY}
+              disabled={busy !== null}
+              onClick={syncAll}
+            >
+              <RefreshCw
+                className={`size-4 ${busy === "sync" ? "animate-spin" : ""}`}
+                aria-hidden
+              />
+              {s.syncNow}
+            </button>
+          )}
+          {!adding && (
+            <button
+              type="button"
+              className={paired.length > 0 ? BUTTON : PRIMARY}
+              disabled={busy !== null}
+              onClick={() => startAdding(true)}
+            >
+              <Plus className="size-4" aria-hidden />
+              {s.addDevice}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Add a device */}
+      {adding && (
+        <div className="space-y-3 rounded-lg border border-primary/40 p-4">
+          {session ? (
+            <div className="space-y-3 text-center">
+              <p className="text-sm font-medium">{s.compareTitle}</p>
+              <p
+                className="font-mono text-4xl font-semibold tracking-[0.2em]"
+                aria-label={session.code.split("").join(" ")}
+              >
+                {session.code.slice(0, 3)} {session.code.slice(3)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {fill(s.compare, { name: session.name })}
+              </p>
+              <div className="flex justify-center gap-2">
+                <button
+                  type="button"
+                  className={PRIMARY}
+                  disabled={busy !== null}
+                  onClick={handleMatch}
+                >
+                  {busy === "confirm" ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  ) : (
+                    <CheckCircle2 className="size-4" aria-hidden />
+                  )}
+                  {s.match}
+                </button>
+                <button
+                  type="button"
+                  className={BUTTON}
+                  disabled={busy !== null}
+                  onClick={() => startAdding(false)}
+                >
+                  {s.cancel}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-sm">{s.addHelp}</p>
+                <button
+                  type="button"
+                  className="rounded p-1 text-muted-foreground hover:bg-muted"
+                  onClick={() => startAdding(false)}
+                  aria-label={s.cancel}
+                >
+                  <X className="size-4" aria-hidden />
+                </button>
+              </div>
+              <ul className="space-y-2">
+                {candidates.map((d) => (
+                  <li key={d.device_id}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-lg border border-border px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-muted disabled:opacity-60"
+                      disabled={busy !== null}
+                      onClick={() => pick(d.url)}
+                    >
+                      <Smartphone className="size-4 text-primary" aria-hidden />
+                      {d.name}
+                      {busy === "pair" && (
+                        <Loader2
+                          className="ml-auto size-4 animate-spin"
+                          aria-hidden
+                        />
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                {s.searching}
+              </p>
+              <form onSubmit={handleAddress} className="space-y-1.5">
+                <label className="block text-xs text-muted-foreground">
+                  {s.notListed}
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    className={INPUT_CLASS}
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder={s.addressPlaceholder}
+                    aria-label={s.notListed}
+                    autoComplete="off"
+                    inputMode="url"
+                  />
+                  <button
+                    type="submit"
+                    className={BUTTON}
+                    disabled={!address.trim() || busy !== null}
+                  >
+                    {s.connect}
+                  </button>
+                </div>
+                {myAddress && (
+                  <p className="text-xs text-muted-foreground">
+                    {fill(s.thisAddress, { address: myAddress })}
+                  </p>
+                )}
+              </form>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* This device */}
       {status && (
-        <div className="space-y-3">
+        <div className="space-y-3 border-t border-border pt-4">
           <label className="block space-y-1 text-sm">
             <span className="font-medium">{s.deviceName}</span>
             <input
@@ -240,223 +443,113 @@ export function SyncSection() {
               }}
             />
           </label>
-
           <label className="flex items-start gap-3 text-sm">
             <input
               type="checkbox"
               className="mt-1 size-4"
               checked={status.lan_enabled}
-              disabled={busy === "wifi"}
-              onChange={(e) => toggleWifi(e.target.checked)}
+              disabled={busy !== null}
+              onChange={(e) =>
+                void run("wifi", async () => {
+                  await updateSyncSettings({ lan_enabled: e.target.checked });
+                  return null;
+                })
+              }
             />
-            <span className="space-y-0.5">
-              <span className="block font-medium">{s.wifi}</span>
-              <span className="block text-muted-foreground">{s.wifiHint}</span>
-              {status.lan_enabled && (
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  {status.listening && status.urls.length > 0 ? (
-                    <>
-                      <Wifi className="size-3.5 text-primary" aria-hidden />
-                      {s.reachableAt}{" "}
-                      {status.urls
-                        .map((u) => u.replace(/^https?:\/\//, ""))
-                        .join(", ")}
-                    </>
-                  ) : (
-                    <>
-                      <WifiOff className="size-3.5" aria-hidden />
-                      {status.listen_error ?? s.notReachable}
-                    </>
-                  )}
-                </span>
-              )}
+            <span>
+              <span className="block font-medium">{s.autoSync}</span>
+              <span className="block text-muted-foreground">
+                {status.listen_error ?? s.autoSyncHint}
+              </span>
             </span>
           </label>
         </div>
       )}
 
-      <div className="space-y-3 border-t border-border pt-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <Link2 className="size-4 text-primary" aria-hidden />
-          {s.pairHeading}
-        </h3>
-        {pairing ? (
-          <div className="space-y-3 rounded-lg border border-border p-4">
-            <p className="text-sm text-muted-foreground">{s.codeHelp}</p>
-            <div className="mx-auto w-fit rounded-lg bg-white p-3">
-              <QRCode value={pairing} size={208} />
-            </div>
-            <code className="block max-h-24 overflow-auto break-all rounded bg-muted px-2 py-1.5 text-xs">
-              {pairing}
-            </code>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className={BUTTON}
-                onClick={() => void copyCode()}
-              >
-                <Copy className="size-3.5" aria-hidden />
-                {copied ? s.copied : s.copy}
-              </button>
-              <button
-                type="button"
-                className={BUTTON}
-                onClick={() => setPairing(null)}
-              >
-                {s.hideCode}
-              </button>
-              {pendingPairing && (
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                  {s.waiting}
-                </span>
-              )}
-            </div>
-          </div>
-        ) : (
+      {/* No shared Wi-Fi */}
+      <details className="border-t border-border pt-4">
+        <summary className="cursor-pointer text-sm font-semibold">
+          {s.offlineHeading}
+        </summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-sm text-muted-foreground">{s.fileHelp}</p>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={PRIMARY}
-              disabled={busy === "code"}
-              onClick={showCode}
-            >
-              <QrCode className="size-4" aria-hidden />
-              {s.showCode}
-            </button>
-            {android && (
-              <button
-                type="button"
-                className={PRIMARY}
-                disabled={busy === "scan"}
-                onClick={scan}
-              >
-                {busy === "scan" || busy === "pair" ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                ) : (
-                  <ScanLine className="size-4" aria-hidden />
-                )}
-                {s.scan}
-              </button>
-            )}
-          </div>
-        )}
-        <form onSubmit={handlePaste} className="flex gap-2">
-          <input
-            className={INPUT_CLASS}
-            value={pasted}
-            onChange={(e) => setPasted(e.target.value)}
-            placeholder={s.pastePlaceholder}
-            aria-label={s.pastePlaceholder}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <button
-            type="submit"
-            className={BUTTON}
-            disabled={!pasted.trim() || busy === "pair"}
-          >
-            {s.pair}
-          </button>
-        </form>
-      </div>
-
-      <div className="space-y-3 border-t border-border pt-4">
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <Smartphone className="size-4 text-primary" aria-hidden />
-          {s.devices}
-        </h3>
-        {status && status.peers.length === 0 && (
-          <p className="text-sm text-muted-foreground">{s.noDevices}</p>
-        )}
-        <ul className="divide-y divide-border">
-          {status?.peers.map((peer) => (
-            <li
-              key={peer.id}
-              className="flex flex-wrap items-center justify-between gap-3 py-3"
-            >
-              <div className="min-w-0 space-y-0.5 text-sm">
-                <p className="font-medium">{peer.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {!peer.paired
-                    ? s.waiting
-                    : peer.last_sync_at
-                      ? `${s.lastSync}: ${formatDateTime(peer.last_sync_at)}`
-                      : s.never}
-                </p>
-                {peer.last_error && (
-                  <p className="text-xs text-danger">{peer.last_error}</p>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
+            {paired.map((peer) =>
+              android ? (
                 <button
-                  type="button"
-                  className={BUTTON}
-                  disabled={!peer.paired || busy !== null}
-                  onClick={() => handleSync(peer)}
-                >
-                  <RefreshCw
-                    className={`size-3.5 ${busy === `sync:${peer.id}` ? "animate-spin" : ""}`}
-                    aria-hidden
-                  />
-                  {s.syncNow}
-                </button>
-                {android ? (
-                  <button
-                    type="button"
-                    className={BUTTON}
-                    disabled={busy !== null}
-                    onClick={() => handleSaveFile(peer)}
-                  >
-                    <Download className="size-3.5" aria-hidden />
-                    {s.syncFile}
-                  </button>
-                ) : (
-                  <a href={syncFileUrl(peer.id)} download className={BUTTON}>
-                    <Download className="size-3.5" aria-hidden />
-                    {s.syncFile}
-                  </a>
-                )}
-                <button
+                  key={peer.id}
                   type="button"
                   className={BUTTON}
                   disabled={busy !== null}
-                  onClick={() => void handleRemove(peer)}
-                  aria-label={`${s.remove} ${peer.name}`}
+                  onClick={() => handleSaveFile(peer)}
                 >
-                  <Trash2 className="size-3.5" aria-hidden />
+                  <Download className="size-3.5" aria-hidden />
+                  {fill(s.saveFileFor, { name: peer.name })}
                 </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="space-y-2 border-t border-border pt-4">
-        <h3 className="text-sm font-semibold">{s.fileHeading}</h3>
-        <p className="text-sm text-muted-foreground">{s.fileHelp}</p>
-        <input
-          ref={fileInput}
-          type="file"
-          // Android's picker hides files whose type it doesn't know.
-          accept={android ? undefined : ".hmsync"}
-          className="hidden"
-          onChange={(e) => handleImport(e.target.files?.[0])}
-        />
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={busy !== null}
-          onClick={() => fileInput.current?.click()}
-        >
-          {busy === "import" ? (
-            <Loader2 className="size-3.5 animate-spin" aria-hidden />
-          ) : (
-            <FileUp className="size-3.5" aria-hidden />
-          )}
-          {s.importFile}
-        </button>
-      </div>
+              ) : (
+                <a
+                  key={peer.id}
+                  href={syncFileUrl(peer.id)}
+                  download
+                  className={BUTTON}
+                >
+                  <Download className="size-3.5" aria-hidden />
+                  {fill(s.saveFileFor, { name: peer.name })}
+                </a>
+              ),
+            )}
+            <input
+              ref={fileInput}
+              type="file"
+              // Android's picker hides files whose type it doesn't know.
+              accept={android ? undefined : ".hmsync"}
+              className="hidden"
+              onChange={(e) => handleImport(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              className={BUTTON}
+              disabled={busy !== null}
+              onClick={() => fileInput.current?.click()}
+            >
+              {busy === "import" ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              ) : (
+                <FileUp className="size-3.5" aria-hidden />
+              )}
+              {s.importFile}
+            </button>
+          </div>
+          <p className="text-sm text-muted-foreground">{s.codeHelp}</p>
+          <button
+            type="button"
+            className={BUTTON}
+            disabled={busy !== null}
+            onClick={copyCode}
+          >
+            <Copy className="size-3.5" aria-hidden />
+            {s.copyCode}
+          </button>
+          <form onSubmit={handlePaste} className="flex gap-2">
+            <input
+              className={INPUT_CLASS}
+              value={pasted}
+              onChange={(e) => setPasted(e.target.value)}
+              placeholder={s.pastePlaceholder}
+              aria-label={s.pastePlaceholder}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button
+              type="submit"
+              className={BUTTON}
+              disabled={!pasted.trim() || busy !== null}
+            >
+              {s.pair}
+            </button>
+          </form>
+        </div>
+      </details>
     </section>
   );
 }

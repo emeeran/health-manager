@@ -20,6 +20,10 @@ pub fn router() -> Router<SharedState> {
         .route("/status", get(status))
         .route("/settings", put(put_settings))
         .route("/pairing", post(create_pairing))
+        .route("/pairing-mode", post(pairing_mode))
+        .route("/discover", get(discover))
+        .route("/pair", post(pair))
+        .route("/pair/confirm", post(confirm_pair))
         .route("/peers", post(add_peer))
         .route("/peers/{peer_id}", delete(remove_peer))
         .route("/peers/{peer_id}/sync", post(sync_now))
@@ -62,7 +66,19 @@ async fn status_json(state: &SharedState, household: &str) -> ApiResult<Value> {
         "port": state.cfg.sync_port,
         "urls": if listening { sync::listener_urls(state) } else { Vec::new() },
         "peers": peers,
+        "auto_sync_seconds": state.cfg.sync_interval_seconds,
+        "pairing": pairing_json(state),
     }))
+}
+
+fn pairing_json(state: &SharedState) -> Value {
+    state.pairing.lock().map(|mut p| p.json()).unwrap_or(Value::Null)
+}
+
+fn set_pairing(state: &SharedState, on: bool) {
+    if let Ok(mut p) = state.pairing.lock() {
+        p.set_active(on);
+    }
 }
 
 async fn status(State(state): State<SharedState>, user: User) -> ApiResult<Json<Value>> {
@@ -174,18 +190,162 @@ async fn remove_peer(State(state): State<SharedState>, user: User, Path(peer_id)
 async fn sync_now(State(state): State<SharedState>, user: User, Path(peer_id): Path<String>) -> ApiResult<Json<Value>> {
     let hh = admin(&state, &user).await?;
     let peer = household_peer(&state, &hh, &peer_id).await?;
-    match sync::network_sync(&state, peer.clone()).await {
+    match sync::sync_peer(&state, &peer.id).await {
         Ok(out) => Ok(Json(out)),
-        Err(SyncFail::User(msg)) => {
-            sqlx::query("UPDATE sync_peers SET last_error = ? WHERE id = ?")
-                .bind(&msg)
-                .bind(&peer.id)
-                .execute(&state.pool)
-                .await?;
-            Err(ApiError::new(StatusCode::BAD_GATEWAY, msg))
-        }
-        Err(SyncFail::Api(e)) => Err(e),
+        Err(e) => Err(e.into_api(StatusCode::BAD_GATEWAY)),
     }
+}
+
+/// "Add a device": for five minutes this device can be found and picked
+/// (turns Wi-Fi sync on). `on: false` cancels.
+async fn pairing_mode(State(state): State<SharedState>, user: User, JsonBody(body): JsonBody) -> ApiResult<Json<Value>> {
+    let mut f = Fields::new(&body);
+    let on = f.req("on", boolean);
+    f.finish()?;
+    let hh = admin(&state, &user).await?;
+    let on = on.expect("validated");
+    set_pairing(&state, on);
+    if on {
+        set_lan(&state, true).await?;
+    }
+    Ok(Json(status_json(&state, &hh.id).await?))
+}
+
+/// Devices on this network with Wi-Fi sync on.
+async fn discover(State(state): State<SharedState>, user: User) -> ApiResult<Json<Value>> {
+    admin(&state, &user).await?;
+    let mut conn = state.pool.acquire().await?;
+    let me = sync::device_id(&mut conn).await.map_err(err400)?;
+    let paired: Vec<String> = sync::peers(&mut conn, &state.cipher)
+        .await
+        .map_err(err400)?
+        .into_iter()
+        .filter_map(|p| p.device_id)
+        .collect();
+    drop(conn);
+    let devices: Vec<Value> = crate::sync_discovery::search(&state, Some(&me))
+        .await
+        .into_iter()
+        .map(|mut d| {
+            let is_paired = d["device_id"].as_str().is_some_and(|id| paired.iter().any(|p| p == id));
+            d["paired"] = json!(is_paired);
+            d
+        })
+        .collect();
+    Ok(Json(json!({"devices": devices})))
+}
+
+fn address_url(state: &SharedState, address: &str) -> Result<String, ApiError> {
+    static ADDR: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^(?:https?://)?([A-Za-z0-9.\-]+)(?::(\d{1,5}))?$").unwrap()
+    });
+    let text = address.trim().trim_end_matches('/');
+    let c = ADDR.captures(text).ok_or_else(|| {
+        ApiError::new(StatusCode::BAD_REQUEST, "Enter an address like 192.168.1.20 or 192.168.1.20:8766")
+    })?;
+    let port = c.get(2).map(|m| m.as_str().to_string()).unwrap_or_else(|| state.cfg.sync_port.to_string());
+    Ok(format!("http://{}:{port}", &c[1]))
+}
+
+/// Pick a device (address from /discover, or typed): exchange keys and get
+/// the 6-digit number both screens show.
+async fn pair(State(state): State<SharedState>, user: User, JsonBody(body): JsonBody) -> ApiResult<Json<Value>> {
+    let mut f = Fields::new(&body);
+    let address = f.req_str("address", Str::range(1, 200));
+    f.finish()?;
+    let hh = admin(&state, &user).await?;
+    let url = address_url(&state, &address)?;
+    let bad = |m: String| ApiError::new(StatusCode::BAD_REQUEST, m);
+    let mut conn = state.pool.acquire().await?;
+    let me = sync::device_id(&mut conn).await.map_err(err400)?;
+    let name = sync::device_name(&mut conn).await.map_err(err400)?;
+    drop(conn);
+    set_lan(&state, true).await?;
+    set_pairing(&state, true);
+    let (secret, mine) = crate::sync_pairing::new_keypair();
+    let mine_urls = if sync::listening(&state).await { sync::listener_urls(&state) } else { Vec::new() };
+    let payload = json!({"device_id": me, "name": name, "urls": mine_urls, "pub": crate::sync_pairing::b64(&mine)});
+    let http = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .connect_timeout(std::time::Duration::from_secs(3))
+        .build()
+        .expect("http client");
+    let resp = http
+        .post(format!("{url}/sync/v1/pair"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(payload.to_string())
+        .send()
+        .await
+        .map_err(|_| {
+            bad(format!("Couldn't reach {url}. Check the address, and that the app is open on the same Wi-Fi."))
+        })?;
+    let code = resp.status();
+    let data: Value = resp.bytes().await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    if code != reqwest::StatusCode::OK {
+        let detail = data.get("detail").and_then(Value::as_str).map(String::from);
+        return Err(bad(detail.unwrap_or_else(|| format!("The other device refused ({})", code.as_u16()))));
+    }
+    let not_hm = || bad("That address isn't a Health Manager device".into());
+    let their = data
+        .get("device_id")
+        .and_then(Value::as_str)
+        .filter(|d| d.len() == 32 && d.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+        .ok_or_else(not_hm)?
+        .to_string();
+    let their_pub: [u8; 32] = data
+        .get("pub")
+        .and_then(Value::as_str)
+        .and_then(crate::sync_pairing::unb64)
+        .and_then(|b| b.try_into().ok())
+        .ok_or_else(not_hm)?;
+    let (key, number) =
+        crate::sync_pairing::derive(&secret, &their_pub, &me, &their, &mine, &their_pub).ok_or_else(not_hm)?;
+    let their_name = data.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).unwrap_or("Device");
+    if let Ok(mut p) = state.pairing.lock() {
+        p.set_session(Some(crate::sync_pairing::Session::new(
+            "outgoing",
+            their,
+            their_name.chars().take(100).collect(),
+            vec![url],
+            key,
+            number,
+        )));
+    }
+    Ok(Json(status_json(&state, &hh.id).await?))
+}
+
+/// The numbers match: save the pairing, then sync once (it succeeds as soon
+/// as both sides have confirmed).
+async fn confirm_pair(State(state): State<SharedState>, user: User) -> ApiResult<Json<Value>> {
+    let hh = admin(&state, &user).await?;
+    let current = state.pairing.lock().ok().and_then(|mut p| p.session());
+    let Some(current) = current else {
+        return Err(ApiError::conflict("No pairing in progress — start again with Add a device"));
+    };
+    let mut conn = state.pool.acquire().await?;
+    let mut peer = match sync::peer_by_device(&mut conn, &state.cipher, &current.device_id).await.map_err(err400)? {
+        Some(p) if p.household_id != hh.id => {
+            return Err(ApiError::conflict("That device is paired with another household here"));
+        }
+        Some(p) => p,
+        None => Peer::new(&hh.id, Some(current.device_id.clone()), &current.name, &current.key),
+    };
+    peer.name = current.name.clone();
+    peer.key = current.key.clone();
+    if !current.urls.is_empty() {
+        peer.urls = current.urls.clone();
+    }
+    peer.sent_ack = None; // new key: start over (merging is idempotent)
+    peer.recv_mark = None;
+    peer.last_error = None;
+    peer.save(&mut conn, &state.cipher).await.map_err(err400)?;
+    drop(conn);
+    set_pairing(&state, false);
+    // The other side may not have confirmed yet; it syncs when it does.
+    let synced = sync::sync_peer(&state, &peer.id).await.ok();
+    let mut conn = state.pool.acquire().await?;
+    let peer = sync::peer_by_id(&mut conn, &state.cipher, &peer.id).await.map_err(err400)?.unwrap_or(peer);
+    Ok(Json(json!({"peer": peer.json(), "synced": synced})))
 }
 
 async fn download_file(State(state): State<SharedState>, user: User, Path(peer_id): Path<String>) -> ApiResult<Response> {

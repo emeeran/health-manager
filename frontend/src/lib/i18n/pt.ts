@@ -51,46 +51,55 @@ export const pt: Dictionary = {
     sync: {
       heading: "Sincronizar entre dispositivos",
       description:
-        "Mantenha este dispositivo e o seu telemóvel ou computador em sintonia. As alterações dos dois lados são combinadas; se o mesmo item foi editado nos dois, fica a edição mais recente.",
+        "Emparelhe o telemóvel e o computador uma vez. Depois disso mantêm-se atualizados sempre que as duas aplicações estiverem abertas na mesma rede Wi-Fi.",
       deviceName: "Nome deste dispositivo",
-      wifi: "Sincronizar por Wi-Fi",
-      wifiHint:
-        "Dispositivos emparelhados na mesma rede Wi-Fi podem sincronizar com este enquanto a aplicação estiver aberta.",
-      reachableAt: "Acessível em",
-      notReachable: "Não acessível a partir de outros dispositivos",
-      pairHeading: "Emparelhar um dispositivo",
-      showCode: "Mostrar código de emparelhamento",
-      hideCode: "Concluído",
-      codeHelp:
-        "No outro dispositivo abra Definições → Sincronizar e leia este código — ou copie-o e cole-o lá.",
-      copy: "Copiar código",
-      copied: "Copiado",
-      scan: "Ler código",
-      pastePlaceholder: "Cole um código de emparelhamento (hmsync1:…)",
-      pair: "Emparelhar",
+      autoSync: "Sincronizar automaticamente por Wi-Fi",
+      autoSyncHint:
+        "Dispositivos emparelhados na mesma rede Wi-Fi sincronizam a cada poucos minutos enquanto a aplicação está aberta.",
       devices: "Dispositivos emparelhados",
-      noDevices: "Ainda não há dispositivos emparelhados.",
-      waiting: "À espera do outro dispositivo",
+      noDevices:
+        "Ainda não há dispositivos emparelhados. Toque em Adicionar dispositivo para começar.",
       lastSync: "Última sincronização",
-      never: "Nunca sincronizado",
+      never: "Ainda não sincronizado",
       syncNow: "Sincronizar agora",
-      syncFile: "Guardar ficheiro de sincronização",
+      synced:
+        "Sincronizado: recebidas {received} alterações e {files} ficheiros, enviadas {sent} alterações.",
+      addDevice: "Adicionar dispositivo",
+      addHelp:
+        "No outro dispositivo abra Definições → Sincronizar e toque também em Adicionar dispositivo. Os dois têm de estar na mesma rede Wi-Fi.",
+      searching: "A procurar dispositivos…",
+      thisAddress: "Endereço deste dispositivo: {address}",
+      notListed: "Não aparece? Introduza o endereço do outro dispositivo:",
+      addressPlaceholder: "p. ex. 192.168.1.20",
+      connect: "Ligar",
+      cancel: "Cancelar",
+      compareTitle: "Número de emparelhamento",
+      compare:
+        "Confirme que {name} mostra o mesmo número e depois confirme nos dois dispositivos.",
+      match: "Os números coincidem",
+      paired: "Emparelhado com {name} e sincronizado.",
+      pairedWaiting:
+        "Emparelhado. Agora toque em Os números coincidem em {name} — a primeira sincronização começa nessa altura.",
       remove: "Remover",
       removeTitle: "Deixar de sincronizar com {name}?",
       removeMessage:
         "Os dados já sincronizados ficam nos dois dispositivos. Pode voltar a emparelhar a qualquer momento.",
-      fileHeading: "Sem Wi-Fi em comum?",
+      offlineHeading: "Sem Wi-Fi em comum?",
       fileHelp:
         "Guarde um ficheiro de sincronização para o outro dispositivo, leve-o até lá (USB, email, armazenamento na nuvem) e importe-o — depois faça o mesmo no sentido inverso.",
+      saveFileFor: "Guardar ficheiro de sincronização para {name}",
       importFile: "Importar ficheiro de sincronização",
       savedTo: "Ficheiro de sincronização guardado em {path}",
-      synced:
-        "Sincronizado com {name}: recebidas {received} alterações e {files} ficheiros, enviadas {sent} alterações.",
       imported:
         "Importado de {name}: {received} alterações e {files} ficheiros.",
-      paired: "Emparelhado com {name}.",
-      pairedOffline:
-        "Emparelhado com {name}, mas não foi possível alcançá-lo por Wi-Fi. Sincronize quando os dois estiverem na mesma rede, ou use um ficheiro de sincronização.",
+      codeHelp:
+        "Ainda não emparelhou? Copie o código de emparelhamento deste dispositivo, envie-o para o outro e cole-o lá.",
+      copyCode: "Copiar código de emparelhamento",
+      copied: "Código de emparelhamento copiado",
+      pastePlaceholder: "Cole um código de emparelhamento (hmsync1:…)",
+      pair: "Emparelhar",
+      pairedByCode:
+        "Emparelhado com {name}. Troque ficheiros de sincronização para atualizar os dois.",
       failed: "A sincronização falhou.",
     },
     data: {

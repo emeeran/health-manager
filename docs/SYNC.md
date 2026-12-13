@@ -63,29 +63,59 @@ a changeset twice is a no-op. The 5 s overlap (commits racing the export)
 means rows written just before a sync are sent again next time and skipped
 by the receiver as not newer — they show up as `skipped`, never `received`.
 
-## Pairing
+## Pairing ("Add a device")
 
-`POST /api/v1/sync/pairing` (household admin) creates a pending peer with a
-fresh sync key and returns a pairing code
-`hmsync1:<base64url(JSON {device_id, name, key, urls})>`, shown as a QR
-code and as text. `urls` lists `http://<lan-ip>:<port>` of this device's
-sync listener.
+Like Bluetooth numeric comparison; nothing to scan or type:
 
-`POST /api/v1/sync/peers` with `{"code": ...}` on the other device stores
-the peer and, if reachable, says hello over the network
-(`POST /sync/v1/hello`) so the first device learns its id. Without a
-network, the first sync file from it completes the pairing (the pending
-peer's key decrypts it).
+1. Both devices tap **Add a device**: `POST /api/v1/sync/pairing-mode
+   {"on": true}` (household admin) turns Wi-Fi sync on and, for five
+   minutes, lets the device be picked (`{"on": false}` cancels).
+2. Each lists the devices it finds (`GET /api/v1/sync/discover`, see
+   Discovery); the person taps the other one: `POST /api/v1/sync/pair
+   {"address"}` (a discovered URL, or a typed `192.168.1.20[:port]` when
+   discovery is blocked).
+3. The picking device sends `POST /sync/v1/pair {device_id, name, urls,
+   pub}` to the other's listener (refused with 403 unless it is in pairing
+   mode); it answers `{device_id, name, pub}`. Both hold an X25519
+   exchange and derive, with HKDF-SHA256 over the shared secret
+   (salt = SHA-256 of `"hmsync-pair-v1|<initiator id>|<responder id>|" +
+   initiator pub + responder pub`, info `hmsync-pair-v1`, 36 bytes): the
+   Fernet sync key (first 32 bytes) and a 6-digit number (last 4 bytes,
+   big-endian, mod 10⁶). Status (`pairing.session`) shows the number on
+   both screens.
+4. The person checks the numbers match and taps **Numbers match** on each:
+   `POST /api/v1/sync/pair/confirm` saves the peer and tries a first sync,
+   which succeeds once both sides have confirmed (`synced` is null before).
 
-Creating a code or adding a peer also turns Wi-Fi sync on, on that
-device, so either side can start a sync later. Re-adding a device that is
-already paired replaces its key and restarts its marks (merging is
-idempotent, so the next sync just re-sends and skips).
+A device in the middle would end up with different numbers on the two
+screens. The key never travels. Sessions are in memory, one at a time,
+five minutes at most. Both backends pin the derivation with the same test
+vector (`test_pairing_derivation_vector`, `sync_pairing.rs`).
 
-The sync key never travels over the network. On the phone the code is
-scanned with the camera (tauri-plugin-barcode-scanner; the Android config
-grants the page at `http://127.0.0.1:*` only the scanner permissions) or
-pasted.
+Without a shared network, the code flow still works: `POST
+/api/v1/sync/pairing` returns `hmsync1:<base64url(JSON {device_id, name,
+key, urls})>` to copy to the other device, which pastes it into `POST
+/api/v1/sync/peers {"code"}`; the first sync file from it completes the
+pairing (the pending peer's key decrypts it). Re-pairing a device replaces
+its key and restarts its marks (merging is idempotent).
+
+## Discovery
+
+With Wi-Fi sync on, a device answers UDP datagrams `hmsync-discover-v1` on
+`SYNC_PORT` with `{"hmsync": 1, device_id, name, port, pairing}`. A search
+sends the query to 255.255.255.255 and each LAN address's /24 broadcast
+(or to `SYNC_DISCOVERY_TARGETS`, `host:port,…`), collects answers for
+1.2 s, and builds each URL from the answer's source address and `port`.
+Network sync uses it too: when a peer's stored addresses all fail (DHCP
+moved it), it searches for the peer's device id and remembers the new
+address.
+
+## Automatic sync
+
+While Wi-Fi sync is on, each device syncs with every paired device every
+`SYNC_INTERVAL_SECONDS` (default 300; 0 = only when asked). One sync runs
+at a time per device: the timer, **Sync now** and the first sync after
+pairing share a lock. Unreachable devices just get `last_error` set.
 
 ## Network sync
 
@@ -128,8 +158,12 @@ into the first writable folder of `SYNC_EXPORT_DIR`, Downloads
 
 | Method | Path | |
 |---|---|---|
-| GET | `/sync/status` | device id/name, Wi-Fi sync on/off + listener urls, peers |
+| GET | `/sync/status` | device id/name, Wi-Fi sync on/off + listener urls, peers, `auto_sync_seconds`, `pairing {active, seconds_left, session}` |
 | PUT | `/sync/settings` | `{device_name?, lan_enabled?}` (household admin) |
+| POST | `/sync/pairing-mode` | `{on}` → status ("Add a device" for 5 min) |
+| GET | `/sync/discover` | `{devices: [{device_id, name, url, pairing, paired}]}` |
+| POST | `/sync/pair` | `{address}` → status with `pairing.session` (6-digit `code`) |
+| POST | `/sync/pair/confirm` | numbers match → `{peer, synced}` |
 | POST | `/sync/pairing` | new pending peer → `{peer, code, urls}` (household admin) |
 | POST | `/sync/peers` | `{code}` → `{peer, reachable}` (household admin) |
 | DELETE | `/sync/peers/{id}` | unpair (household admin) |

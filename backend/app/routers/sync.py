@@ -4,6 +4,7 @@ network sync, sync files. The device-to-device endpoints live in
 
 import json
 import os
+import re
 import tempfile
 import uuid
 from pathlib import Path
@@ -17,7 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_household_membership, require_household_admin
 from app.models import SyncPeer, User
-from app.services import sync_listener
+from app.core.config import get_settings
+from app.services import sync_discovery, sync_listener, sync_pairing
 from app.services import sync_service as sync
 from app.services.delete_cleanup import gc_unreferenced_files
 
@@ -35,15 +37,24 @@ class PeerCreate(BaseModel):
 
 async def _status(db: AsyncSession, household_id: uuid.UUID) -> dict:
     listening = sync_listener.running()
+    me, name = await sync.device_id(db), await sync.device_name(db)
+    sync_listener.set_identity(me, name)
+    current = sync_pairing.session()
     return {
-        "device_id": await sync.device_id(db),
-        "device_name": await sync.device_name(db),
+        "device_id": me,
+        "device_name": name,
         "lan_enabled": await sync.lan_enabled(db),
         "listening": listening,
         "listen_error": sync_listener.last_error(),
         "port": sync.listener_port(),
         "urls": sync.listener_urls(sync.listener_port()) if listening else [],
         "peers": [sync.peer_json(p) for p in await sync.peers(db) if p.household_id == household_id],
+        "auto_sync_seconds": get_settings().SYNC_INTERVAL_SECONDS,
+        "pairing": {
+            "active": sync_pairing.active(),
+            "seconds_left": sync_pairing.remaining(),
+            "session": current.json() if current else None,
+        },
     }
 
 
@@ -66,6 +77,130 @@ async def put_settings(
         await sync.set_lan_enabled(db, body.lan_enabled)
         await (sync_listener.start() if body.lan_enabled else sync_listener.stop())
     return await _status(db, household.id)
+
+
+class PairingMode(BaseModel):
+    on: bool
+
+
+class PairRequest(BaseModel):
+    address: str = Field(min_length=1, max_length=200)
+
+
+async def _lan_on(db: AsyncSession) -> None:
+    await sync.set_lan_enabled(db, True)
+    sync_listener.set_identity(await sync.device_id(db), await sync.device_name(db))
+    await sync_listener.start()
+
+
+@router.post("/pairing-mode")
+async def pairing_mode(
+    body: PairingMode, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)
+) -> dict:
+    """"Add a device": for five minutes this device can be found and picked
+    by another one (turns Wi-Fi sync on). ``on: false`` cancels."""
+    household, _ = result
+    sync_pairing.set_active(body.on)
+    if body.on:
+        await _lan_on(db)
+    return await _status(db, household.id)
+
+
+@router.get("/discover")
+async def discover(result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)) -> dict:
+    """Devices on this network with Wi-Fi sync on (``pairing``: adding a
+    device right now; ``paired``: already paired here)."""
+    me = await sync.device_id(db)
+    paired = {p.device_id for p in await sync.peers(db) if p.device_id}
+    found = await sync_discovery.search(exclude=me)
+    return {"devices": [d | {"paired": d["device_id"] in paired} for d in found]}
+
+
+def _address_url(address: str) -> str:
+    text = address.strip().rstrip("/")
+    m = re.fullmatch(r"(?:https?://)?([A-Za-z0-9.\-]+)(?::(\d{1,5}))?", text)
+    if not m:
+        raise sync.SyncError("Enter an address like 192.168.1.20 or 192.168.1.20:8766")
+    return f"http://{m.group(1)}:{m.group(2) or sync.listener_port()}"
+
+
+@router.post("/pair")
+async def pair(
+    body: PairRequest, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)
+) -> dict:
+    """Pick a device (its address from /discover, or typed): exchange keys
+    and get the 6-digit number both screens show."""
+    household, _ = result
+    try:
+        url = _address_url(body.address)
+        me, name = await sync.device_id(db), await sync.device_name(db)
+        await _lan_on(db)
+        sync_pairing.set_active(True)
+        private, mine = sync_pairing.new_keypair()
+        mine_urls = sync.listener_urls(sync.listener_port()) if sync_listener.running() else []
+        payload = {"device_id": me, "name": name, "urls": mine_urls, "pub": sync_pairing.b64(mine)}
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
+                resp = await client.post(f"{url}/sync/v1/pair", json=payload)
+        except httpx.HTTPError as exc:
+            raise sync.SyncError(
+                f"Couldn't reach {url}. Check the address, and that the app is open on the same Wi-Fi."
+            ) from exc
+        if resp.status_code != 200:
+            detail = resp.json().get("detail") if resp.headers.get("content-type", "").startswith("application/json") else None
+            raise sync.SyncError(detail or f"The other device refused ({resp.status_code})")
+        try:
+            data = resp.json()
+            their, their_pub = data["device_id"], sync_pairing.unb64(data["pub"])
+            assert isinstance(their, str) and re.fullmatch(r"[0-9a-f]{32}", their) and len(their_pub) == 32
+        except (ValueError, KeyError, TypeError, AssertionError) as exc:
+            raise sync.SyncError("That address isn't a Health Manager device") from exc
+        try:
+            key, code = sync_pairing.derive(private, their_pub, me, their, mine, their_pub)
+        except ValueError as exc:
+            raise sync.SyncError("That address isn't a Health Manager device") from exc
+        their_name = data.get("name") if isinstance(data.get("name"), str) and data.get("name") else "Device"
+        sync_pairing.set_session(
+            sync_pairing.Session(
+                direction="outgoing", device_id=their, name=their_name[:100], urls=[url], key=key, code=code
+            )
+        )
+    except sync.SyncError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    return await _status(db, household.id)
+
+
+@router.post("/pair/confirm")
+async def confirm_pair(
+    result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)
+) -> dict:
+    """The numbers match: save the pairing, then sync once (it succeeds as
+    soon as both sides have confirmed)."""
+    household, _ = result
+    current = sync_pairing.session()
+    if current is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No pairing in progress — start again with Add a device")
+    peer = await sync.find_peer_by_device(db, current.device_id)
+    if peer is None:
+        peer = SyncPeer(device_id=current.device_id, household_id=household.id, name=current.name, sync_key=current.key)
+        db.add(peer)
+    elif peer.household_id != household.id:
+        raise HTTPException(status.HTTP_409_CONFLICT, "That device is paired with another household here")
+    peer.name, peer.sync_key = current.name, current.key
+    if current.urls:
+        peer.urls = json.dumps(current.urls)
+    peer.sent_ack = peer.recv_mark = None  # new key: start over (merging is idempotent)
+    peer.last_error = None
+    sync_pairing.set_active(False)
+    await db.commit()
+    await db.refresh(peer)
+    synced = None
+    try:
+        synced = await sync.sync_peer(peer.id)
+    except sync.SyncError:
+        pass  # the other side hasn't confirmed yet; it syncs when it does
+    await db.refresh(peer)
+    return {"peer": sync.peer_json(peer), "synced": synced}
 
 
 @router.post("/pairing", status_code=status.HTTP_201_CREATED)
@@ -172,18 +307,11 @@ async def sync_now(
     peer = await db.get(SyncPeer, pid)
     if peer is None or peer.household_id != household.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Device not found")
+    await db.commit()  # release our read before the sync writes
     try:
-        out, gc_files = await sync.network_sync(db, peer)
+        return await sync.sync_peer(pid)
     except sync.SyncError as exc:
-        await db.rollback()
-        peer = await db.get(SyncPeer, pid)
-        if peer is not None:
-            peer.last_error = str(exc)
-            await db.commit()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
-    await db.commit()
-    await gc_unreferenced_files(db, gc_files)
-    return out
 
 
 @router.get("/peers/{peer_id}/file")

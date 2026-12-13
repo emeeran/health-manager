@@ -61,7 +61,11 @@ async def lifespan(app: FastAPI):
     from app.services import sync_listener
     from app.services.sync_service import lan_enabled
 
+    from app.services.sync_service import device_id, device_name
+
     async with SessionLocal() as db:
+        sync_listener.set_identity(await device_id(db), await device_name(db))
+        await db.commit()
         if await lan_enabled(db):
             await sync_listener.start()
     logger.info("Startup complete (env=%s)", settings.APP_ENV)

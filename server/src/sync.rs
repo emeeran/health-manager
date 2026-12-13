@@ -853,9 +853,9 @@ async fn remote_error(resp: reqwest::Response) -> String {
 /// One exchange with the peer's listener plus file transfers. Returns the
 /// summary; the caller records failures on the peer.
 pub async fn network_sync(state: &SharedState, mut peer: Peer) -> SyncResult<Value> {
-    if peer.device_id.is_none() || peer.urls.is_empty() {
+    if peer.device_id.is_none() {
         return Err(user(
-            "This device has no network address — scan its pairing code again, or use a sync file",
+            "Pairing with this device isn't finished yet — import a sync file from it first",
         ));
     }
     let fernet = peer.fernet()?;
@@ -867,30 +867,48 @@ pub async fn network_sync(state: &SharedState, mut peer: Peer) -> SyncResult<Val
     let body = fernet.encrypt(cs.to_string().as_bytes());
     let http = client(Duration::from_secs(300), Duration::from_secs(5));
     let mut answer = None;
-    for base in &peer.urls {
-        match http
-            .post(format!("{base}/sync/v1/exchange"))
-            .header("x-sync-device", &me)
-            .header(header::CONTENT_TYPE, TOKEN)
-            .body(body.clone())
-            .send()
-            .await
-        {
-            Err(_) => continue,
-            Ok(resp) if resp.status() != reqwest::StatusCode::OK => {
-                return Err(SyncFail::User(remote_error(resp).await));
+    let mut tried: Vec<String> = Vec::new();
+    for attempt in 0..2 {
+        let urls: Vec<String> = if attempt == 0 {
+            peer.urls.clone()
+        } else {
+            // Addresses change (DHCP): look the device up on the network.
+            crate::sync_discovery::search(state, Some(&me))
+                .await
+                .into_iter()
+                .filter(|d| d["device_id"].as_str() == peer.device_id.as_deref())
+                .filter_map(|d| d["url"].as_str().map(String::from))
+                .filter(|u| !tried.contains(u))
+                .collect()
+        };
+        for base in urls {
+            tried.push(base.clone());
+            match http
+                .post(format!("{base}/sync/v1/exchange"))
+                .header("x-sync-device", &me)
+                .header(header::CONTENT_TYPE, TOKEN)
+                .body(body.clone())
+                .send()
+                .await
+            {
+                Err(_) => continue,
+                Ok(resp) if resp.status() != reqwest::StatusCode::OK => {
+                    return Err(SyncFail::User(remote_error(resp).await));
+                }
+                Ok(resp) => {
+                    answer = Some((base, resp));
+                    break;
+                }
             }
-            Ok(resp) => {
-                answer = Some((base.clone(), resp));
-                break;
-            }
+        }
+        if answer.is_some() {
+            break;
         }
     }
     let Some((base, resp)) = answer else {
         return Err(SyncFail::User(format!(
-            "Could not reach {} ({}). Check both devices are on the same Wi-Fi and sync is turned on there.",
-            peer.name,
-            peer.urls.join(", ")
+            "{} isn't reachable. Open the app on it, on the same Wi-Fi, and try again.",
+            peer.name
         )));
     };
     let unreadable = || user("The other device answered with data this pairing cannot read");
@@ -945,13 +963,50 @@ pub async fn network_sync(state: &SharedState, mut peer: Peer) -> SyncResult<Val
         }
     }
     if peer.urls.first() != Some(&base) {
-        let rest: Vec<String> = peer.urls.iter().filter(|u| **u != base).cloned().collect();
+        let rest: Vec<String> = peer.urls.iter().filter(|u| **u != base).take(7).cloned().collect();
         peer.urls = std::iter::once(base).chain(rest).collect();
     }
     peer.last_sync_at = Some(now_db());
     peer.last_error = None;
     peer.save(&mut conn, &state.cipher).await?;
     Ok(summary((sent_rows, sent_tombs, sent_blobs), &got))
+}
+
+/// Network-sync one peer under the sync lock; a failure the person can act
+/// on is stored as the peer's `last_error`.
+pub async fn sync_peer(state: &SharedState, peer_id: &str) -> SyncResult<Value> {
+    let _guard = state.sync_lock.lock().await;
+    let mut conn = state.pool.acquire().await?;
+    let peer = peer_by_id(&mut conn, &state.cipher, peer_id).await?.ok_or_else(|| user("Device not found"))?;
+    drop(conn);
+    match network_sync(state, peer).await {
+        Err(SyncFail::User(msg)) => {
+            sqlx::query("UPDATE sync_peers SET last_error = ? WHERE id = ?")
+                .bind(&msg)
+                .bind(peer_id)
+                .execute(&state.pool)
+                .await?;
+            Err(SyncFail::User(msg))
+        }
+        other => other,
+    }
+}
+
+async fn auto_sync(state: SharedState, every: u64) {
+    tokio::time::sleep(Duration::from_secs(every.min(15))).await;
+    loop {
+        if let Ok(mut conn) = state.pool.acquire().await
+            && let Ok(all) = peers(&mut conn, &state.cipher).await
+        {
+            drop(conn);
+            for p in all.into_iter().filter(|p| p.device_id.is_some()) {
+                if let Err(SyncFail::Api(e)) = sync_peer(&state, &p.id).await {
+                    tracing::warn!("automatic sync with {} failed: {e:?}", p.name);
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(every)).await;
+    }
 }
 
 // ── sync files ─────────────────────────────────────────────────────────
@@ -1089,6 +1144,8 @@ pub fn sync_file_name(peer: &Peer, my_name: &str) -> String {
 #[derive(Default)]
 pub struct Listener {
     task: Option<(tokio::task::JoinHandle<()>, tokio::sync::oneshot::Sender<()>)>,
+    /// Discovery responder and the automatic-sync timer.
+    helpers: Vec<tokio::task::JoinHandle<()>>,
     error: Option<String>,
 }
 
@@ -1128,13 +1185,26 @@ pub async fn start_listener(state: &SharedState) {
             });
             l.task = Some((task, tx));
             l.error = None;
+            match tokio::net::UdpSocket::bind(("0.0.0.0", port)).await {
+                Ok(udp) => l.helpers.push(tokio::spawn(crate::sync_discovery::respond(state.clone(), udp))),
+                Err(e) => tracing::warn!("Sync discovery responder not started: {e}"),
+            }
+            if state.cfg.sync_interval_seconds > 0 {
+                l.helpers.push(tokio::spawn(auto_sync(state.clone(), state.cfg.sync_interval_seconds)));
+            }
             tracing::info!("Sync listener on port {port}");
         }
     }
 }
 
 pub async fn stop_listener(state: &SharedState) {
-    let task = state.sync_listener.lock().await.task.take();
+    let (task, helpers) = {
+        let mut l = state.sync_listener.lock().await;
+        (l.task.take(), std::mem::take(&mut l.helpers))
+    };
+    for h in helpers {
+        h.abort();
+    }
     if let Some((handle, stop)) = task {
         let _ = stop.send(());
         let abort = handle.abort_handle();
@@ -1146,6 +1216,7 @@ pub async fn stop_listener(state: &SharedState) {
 
 fn host_router(state: SharedState) -> Router {
     Router::new()
+        .route("/sync/v1/pair", post(host_pair))
         .route("/sync/v1/hello", post(host_hello))
         .route("/sync/v1/exchange", post(host_exchange))
         .route("/sync/v1/blob/{hash}", get(host_get_blob).put(host_put_blob))
@@ -1189,6 +1260,53 @@ async fn open_request(
         return Err(forbidden());
     }
     Ok((device, peer, plain))
+}
+
+/// Start pairing with this device (it must be in "Add a device" mode):
+/// swap X25519 public keys; both sides then show the same 6-digit number.
+async fn host_pair(State(state): State<SharedState>, body: Bytes) -> Result<axum::Json<Value>, ApiError> {
+    if !state.pairing.lock().map(|p| p.active()).unwrap_or(false) {
+        return Err(ApiError::forbidden("This device is not adding a device right now"));
+    }
+    let body: Value = serde_json::from_slice(&body).map_err(|_| bad_request())?;
+    let device = body.get("device_id").and_then(Value::as_str).filter(|d| DEVICE.is_match(d)).ok_or_else(bad_request)?;
+    let their: [u8; 32] = body
+        .get("pub")
+        .and_then(Value::as_str)
+        .and_then(crate::sync_pairing::unb64)
+        .and_then(|b| b.try_into().ok())
+        .ok_or_else(bad_request)?;
+    let bad = |e: SyncFail| e.into_api(StatusCode::BAD_REQUEST);
+    let mut conn = state.pool.acquire().await?;
+    let me = device_id(&mut conn).await.map_err(bad)?;
+    let my_name = device_name(&mut conn).await.map_err(bad)?;
+    drop(conn);
+    if device == me {
+        return Err(bad_request());
+    }
+    let (secret, mine) = crate::sync_pairing::new_keypair();
+    let (key, code) = crate::sync_pairing::derive(&secret, &their, device, &me, &their, &mine).ok_or_else(bad_request)?;
+    let name = body.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).unwrap_or("Device");
+    let urls: Vec<String> = body
+        .get("urls")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(String::from).take(8).collect())
+        .unwrap_or_default();
+    {
+        let mut p = state.pairing.lock().map_err(|_| bad_request())?;
+        if p.session().is_some_and(|s| s.device_id != device) {
+            return Err(ApiError::conflict("This device is pairing with another one"));
+        }
+        p.set_session(Some(crate::sync_pairing::Session::new(
+            "incoming",
+            device.to_string(),
+            name.chars().take(100).collect(),
+            urls,
+            key,
+            code,
+        )));
+    }
+    Ok(axum::Json(json!({"device_id": me, "name": my_name, "pub": crate::sync_pairing::b64(&mine)})))
 }
 
 /// Completes a pairing started on this device; answers with our identity.
