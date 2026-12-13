@@ -44,7 +44,7 @@ cd backend && HM_PARITY_SERVER=../server/target/release/hm-server \
 | providers, member_emergency, member_history | ported, parity tests pass |
 | records, attachments (+ thumbnails, dedup) | ported, parity tests pass |
 | vitals, labs (+ trends, reference ranges), conditions, allergies, appointments | ported, parity tests pass |
-| medications, adherence, reminders, notifications | todo |
+| medications, adherence, reminders, notifications | ported, parity tests pass |
 | dashboard, database (maintenance), backup/restore | todo |
 | scheduler jobs | todo |
 

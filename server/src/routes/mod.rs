@@ -5,6 +5,9 @@ pub mod appointments;
 pub mod conditions;
 pub mod labs;
 pub mod vitals;
+pub mod medications;
+pub mod reminders;
+pub mod notifications;
 pub mod attachments;
 pub mod auth;
 pub mod health;
@@ -38,5 +41,9 @@ pub fn api() -> Router<SharedState> {
         .nest("/members/{member_id}/appointments", appointments::router())
         .nest("/appointments", appointments::upcoming_router())
         .nest("/reference-ranges", labs::reference_router())
+        .nest("/members/{member_id}/medications", medications::router())
+        .nest("/members/{member_id}/adherence", medications::adherence_router())
+        .nest("/reminders", reminders::router())
+        .nest("/notifications", notifications::router())
         .merge(attachments::router())
 }

@@ -322,11 +322,13 @@ pub struct Fields<'a> {
     obj: Option<&'a Map<String, Value>>,
     root: &'a Value,
     errors: Vec<Value>,
+    /// Location prefix: `["body"]`, or `["body", "taper"]` for a sub-model.
+    prefix: Vec<Value>,
 }
 
 impl<'a> Fields<'a> {
     pub fn new(body: &'a Value) -> Self {
-        let mut f = Fields { obj: body.as_object(), root: body, errors: Vec::new() };
+        let mut f = Fields { obj: body.as_object(), root: body, errors: Vec::new(), prefix: vec![json!("body")] };
         if f.obj.is_none() {
             f.errors.push(err_entry(
                 "model_attributes_type",
@@ -336,6 +338,43 @@ impl<'a> Fields<'a> {
             ));
         }
         f
+    }
+
+    /// Reader for a nested model under `key` (call only when the key holds a
+    /// non-null value); hand it back with `absorb`. A non-object reports
+    /// pydantic's `model_type` error for `class_name`.
+    pub fn nested(&mut self, key: &str, class_name: &str) -> Option<Fields<'a>> {
+        let v = self.raw(key)?;
+        let mut prefix = self.prefix.clone();
+        prefix.push(json!(key));
+        if !v.is_object() {
+            let mut e = err_entry(
+                "model_type",
+                &prefix,
+                format!("Input should be a valid dictionary or instance of {class_name}"),
+                v,
+            );
+            e["ctx"] = json!({ "class_name": class_name });
+            self.errors.push(e);
+            return None;
+        }
+        Some(Fields { obj: v.as_object(), root: v, errors: Vec::new(), prefix })
+    }
+
+    /// True once any error was recorded.
+    pub fn has_errors(&self) -> bool {
+        !self.errors.is_empty()
+    }
+
+    /// Take over a nested reader's errors.
+    pub fn absorb(&mut self, sub: Fields<'_>) {
+        self.errors.extend(sub.errors);
+    }
+
+    fn loc(&self, key: &str) -> Vec<Value> {
+        let mut l = self.prefix.clone();
+        l.push(json!(key));
+        l
     }
 
     /// True when the key was sent at all (PATCH `exclude_unset` semantics).
@@ -357,7 +396,7 @@ impl<'a> Fields<'a> {
         match conv(v) {
             Ok(t) => Some(t),
             Err(Bad(kind, msg, ctx)) => {
-                let mut e = err_entry(kind, &[json!("body"), json!(key)], msg, v);
+                let mut e = err_entry(kind, &self.loc(key), msg, v);
                 if let Some(ctx) = ctx {
                     e["ctx"] = ctx;
                 }
@@ -372,8 +411,8 @@ impl<'a> Fields<'a> {
         match self.raw(key) {
             None => {
                 if self.obj.is_some() {
-                    let root = self.root.clone();
-                    self.error("missing", &[json!("body"), json!(key)], "Field required", &root);
+                    let (root, loc) = (self.root.clone(), self.loc(key));
+                    self.error("missing", &loc, "Field required", &root);
                 }
                 None
             }
