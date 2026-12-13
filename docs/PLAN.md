@@ -45,6 +45,13 @@ Aushadhi, server packaging (systemd/Caddy .deb) and the desktop auto-updater.
 Migration `fa1b2c3d4e5f` drops their tables/columns; earlier migrations are
 unchanged. The desktop .deb itself was restored in 2.0.0.
 
+Android (2026-12-13, offline app): Python can't run in an APK, so the
+backend is being ported to Rust (`server/`, crate hm-server) and runs
+in-process in the Android build of the Tauri shell (`desktop/src/mobile.rs`).
+Same API contract, same SQLite format (alembic head schema, Fernet columns,
+argon2/JWT compatible), unchanged frontend compiled in. `backend/tests`
+is the parity suite (`HM_PARITY_SERVER`); status in `server/README.md`.
+
 ## Phases
 
 | # | Phase | Contents | Gate |

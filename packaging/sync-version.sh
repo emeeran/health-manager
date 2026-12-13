@@ -4,10 +4,11 @@
 #
 #   frontend/package.json     "version"          (+ npm lockfile refresh)
 #   desktop/Cargo.toml        [package] version  (desktop shell crate)
+#   server/Cargo.toml         [package] version  (Rust backend, Android)
 #   desktop/tauri.conf.json   "version"          (Tauri bundle / updater version)
 #
 # …plus the project's own entry in frontend/package-lock.json,
-# backend/uv.lock and desktop/Cargo.lock.
+# backend/uv.lock, desktop/Cargo.lock and server/Cargo.lock.
 #
 # Usage: packaging/sync-version.sh [--dry-run]
 #   --dry-run  print what would change without writing anything; exits 1
@@ -54,6 +55,10 @@ sync_file "$ROOT/frontend/package.json" \
 
 echo "── desktop/Cargo.toml ──"
 sync_file "$ROOT/desktop/Cargo.toml" \
+    "0,/^version = \".*\"/s//version = \"$VERSION\"/"
+
+echo "── server/Cargo.toml ──"
+sync_file "$ROOT/server/Cargo.toml" \
     "0,/^version = \".*\"/s//version = \"$VERSION\"/"
 
 echo "── desktop/tauri.conf.json ──"
@@ -110,7 +115,9 @@ report(rel, old, json.dumps(lock, indent=2) + "\n")
 
 # The project's own entry: the version line right after its name.
 for rel, name in (("backend/uv.lock", "health-manager"),
-                  ("desktop/Cargo.lock", "health-manager-desktop")):
+                  ("desktop/Cargo.lock", "health-manager-desktop"),
+                  ("desktop/Cargo.lock", "hm-server"),
+                  ("server/Cargo.lock", "hm-server")):
     old = (root / rel).read_text()
     new = re.sub(rf'(name = "{name}"\nversion = ")[^"]+(")',
                  rf"\g<1>{version}\g<2>", old, count=1)

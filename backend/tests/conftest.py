@@ -55,8 +55,67 @@ async def db_tables():
         await conn.run_sync(Base.metadata.drop_all)
 
 
+def pytest_collection_modifyitems(config, items):
+    """python_only tests reach into Python internals; skip them in parity runs."""
+    if not os.environ.get("HM_PARITY_SERVER"):
+        return
+    skip = pytest.mark.skip(reason="inspects Python internals (parity run)")
+    for item in items:
+        if "python_only" in item.keywords:
+            item.add_marker(skip)
+
+
+@pytest.fixture(scope="session")
+def parity_server():
+    """Base URL of the Rust server under test, or None for the Python app.
+
+    HM_PARITY_SERVER=/path/to/hm-server runs the HTTP tests against the
+    Rust port (server/) instead: it is started on the same DATABASE_URL,
+    keys and STORAGE_PATH as this process, so direct-DB assertions and
+    fixtures still line up. See server/README.md.
+    """
+    binary = os.environ.get("HM_PARITY_SERVER")
+    if not binary:
+        yield None
+        return
+    import socket
+    import subprocess
+    import time
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen(
+        [binary],
+        env={**os.environ, "HM_PORT": str(port), "RUST_LOG": "warn"},
+        cwd=_workdir,
+    )
+    url = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 30
+    while True:
+        if proc.poll() is not None:
+            raise RuntimeError(f"parity server exited with {proc.returncode}")
+        try:
+            if httpx.get(f"{url}/api/v1/health/ready").status_code == 200:
+                break
+        except httpx.TransportError:
+            pass
+        if time.monotonic() > deadline:
+            proc.kill()
+            raise RuntimeError("parity server did not become ready")
+        time.sleep(0.1)
+    yield url
+    proc.terminate()
+    proc.wait(timeout=10)
+
+
 @pytest_asyncio.fixture
-async def client(db_tables):
+async def client(db_tables, parity_server):
+    if parity_server:
+        async with httpx.AsyncClient(base_url=parity_server) as c:
+            yield c
+        return
+
     from app.core.database import SessionLocal
     from app.main import app
 

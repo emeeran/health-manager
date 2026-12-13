@@ -44,6 +44,7 @@ backend/.e2e/
 desktop/binaries/*
 !desktop/binaries/.gitkeep
 desktop/target/
+server/target/
 desktop/gen/
 backend/build/
 backend/dist/

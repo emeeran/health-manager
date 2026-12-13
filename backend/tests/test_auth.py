@@ -1,3 +1,6 @@
+import pytest
+
+
 async def test_register_login_me(client):
     resp = await client.post(
         "/api/v1/auth/register",
@@ -156,6 +159,7 @@ async def test_logout_revokes_rotated_descendants(client, session_factory):
     assert live == []
 
 
+@pytest.mark.python_only  # patches the Python router
 async def test_unknown_user_login_still_runs_password_hash(client, monkeypatch):
     """No fast path for unknown usernames — timing must not reveal them."""
     from app.routers import auth as auth_router
@@ -170,6 +174,7 @@ async def test_unknown_user_login_still_runs_password_hash(client, monkeypatch):
     assert calls == [auth_router._DUMMY_HASH]
 
 
+@pytest.mark.python_only  # retunes the Python limiter in place
 async def test_login_is_throttled_per_username_across_ips(client):
     from app.main import app
 
