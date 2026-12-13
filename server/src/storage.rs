@@ -180,7 +180,6 @@ pub fn get_or_create_thumbnail(root: &Path, cipher: &Cipher, content_hash: &str,
 mod tests {
     use super::*;
 
-    const KEY: &str = "cw_0x689RpI-jtRR7oE8h_eQsKImvJapLeSbXpwF4e4=";
 
     fn png_bytes(w: u32, h: u32) -> Vec<u8> {
         let img = image::RgbImage::from_pixel(w, h, image::Rgb([200, 30, 30]));
@@ -192,7 +191,7 @@ mod tests {
     #[test]
     fn store_dedups_encrypts_and_thumbnails() {
         let root = std::env::temp_dir().join(format!("hm-store-{}", uuid::Uuid::new_v4().simple()));
-        let cipher = Cipher::new(KEY, "s").unwrap();
+        let cipher = Cipher::new(&fernet::Fernet::generate_key(), "s").unwrap();
         let data = png_bytes(640, 320);
         let a = save_bytes(&root, &cipher, &data, "image/png", 25).unwrap();
         let b = save_bytes(&root, &cipher, &data, "image/png", 25).unwrap();
