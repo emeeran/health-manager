@@ -50,13 +50,6 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db, 
     return user
 
 
-async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db, scope="function")) -> User | None:
-    try:
-        return await get_current_user(request, db)
-    except Exception:
-        return None
-
-
 async def get_scoped_member(member_id: uuid.UUID, user: User, db: AsyncSession):
     """Fetch a family member, 404 unless it belongs to the caller's household."""
     from fastapi import HTTPException, status

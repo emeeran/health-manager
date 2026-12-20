@@ -16,11 +16,6 @@ export function downloadCsv(
   triggerDownload(filename, blob);
 }
 
-/** Download a plain-text file (markdown reports, WhatsApp note exports). */
-export function downloadText(filename: string, text: string): void {
-  triggerDownload(filename, new Blob([text], { type: "text/plain;charset=utf-8" }));
-}
-
 function triggerDownload(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

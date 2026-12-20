@@ -26,11 +26,6 @@ export function getMe(): Promise<User> {
   return apiRequest<User>("/auth/me");
 }
 
-/** Rotate auth cookies. */
-export function refresh(): Promise<void> {
-  return apiRequest<void>("/auth/refresh", { method: "POST" });
-}
-
 export function logout(): Promise<void> {
   return apiRequest<void>("/auth/logout", { method: "POST" });
 }

@@ -1,10 +1,9 @@
-"""Phase 10 breadth tests: conditions, allergies, symptoms, vaccinations,
-immunizations/milestones, and the CDC growth report.
+"""Phase 10 breadth tests: conditions and allergies.
 
 The routers under test are wired here into a local FastAPI app (the
 orchestrator registers them in app.main); auth + member + vitals +
 medications + labs + records routers are included so fixtures ride the
-real endpoints. No AI providers are touched.
+real endpoints.
 """
 
 from datetime import date, datetime, time, timezone
@@ -299,15 +298,3 @@ async def test_allergy_conflict_matching(auth_api):
             json={"status": "stopped"},
         )
     assert (await c.get(url)).json() == []
-
-
-# ── symptoms ──────────────────────────────────────────────────────────
-
-
-# ── vaccinations ──────────────────────────────────────────────────────
-
-
-# ── immunization schedule + milestones ────────────────────────────────
-
-
-# ── growth report ─────────────────────────────────────────────────────

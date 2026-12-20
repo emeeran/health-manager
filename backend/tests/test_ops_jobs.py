@@ -180,9 +180,6 @@ async def test_detect_anomalies_glucose_high(auth_client):
     assert await _notification_count("blood_glucose") == 1
 
 
-# ── AI provider probe ─────────────────────────────────────────────────────
-
-
 # ── Backup rotation / state / round-trip ─────────────────────────────────
 
 
@@ -344,9 +341,6 @@ async def test_verify_file_integrity_round_trip(auth_client):
     assert first["failed"] == 0
     # Double run: pure read, same result.
     assert await jobs.verify_file_integrity() == first
-
-
-# ── Web push dispatch ─────────────────────────────────────────────────────
 
 
 # ── Scheduler single-instance lock ────────────────────────────────────────

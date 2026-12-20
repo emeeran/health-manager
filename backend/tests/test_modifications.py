@@ -1,10 +1,5 @@
-"""Modification-plan features: member current-medications (+ AI merge),
-prescription ↔ doctor-visit linking, and batch-extraction classification.
-
-AI callables are patched at module scope (same pattern as
-test_smart_ai.py); conftest points Ollama at a closed port so an
-unpatched call can never reach a real provider.
-"""
+"""Modification-plan features: member current-medications and
+prescription ↔ doctor-visit linking."""
 
 import pytest_asyncio
 
@@ -113,8 +108,3 @@ async def _visit(api, member_id: str, date: str, **fields) -> dict:
     )
     assert resp.status_code == 201, resp.text
     return resp.json()
-
-
-
-
-# ── primary provider + status/test endpoints ─────────────────────────

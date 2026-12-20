@@ -23,15 +23,6 @@ export async function uploadAttachments(
   });
 }
 
-/** Download an attachment (Content-Disposition: attachment) as a Blob. */
-export async function downloadAttachment(attachmentId: string): Promise<Blob> {
-  const path = `/attachments/${encodeURIComponent(attachmentId)}/download`;
-  return apiRequest<Blob>(path, {
-    responseType: "blob",
-    timeoutMs: UPLOAD_TIMEOUT_MS,
-  });
-}
-
 /** Download URL (Content-Disposition: attachment), for plain `<a href>` links. */
 export function attachmentDownloadUrl(attachmentId: string): string {
   return `${BASE_URL}/attachments/${encodeURIComponent(attachmentId)}/download`;

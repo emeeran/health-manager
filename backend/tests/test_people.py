@@ -155,9 +155,6 @@ async def test_record_can_reference_provider(auth_client):
     assert bad.status_code == 404
 
 
-# ── insurance ─────────────────────────────────────────────────────────
-
-
 # ── emergency card ────────────────────────────────────────────────────
 
 
