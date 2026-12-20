@@ -147,3 +147,37 @@ jobs:
         run: cargo clippy --manifest-path desktop/Cargo.toml --all-targets -- -D warnings
       - name: Test
         run: cargo test --manifest-path desktop/Cargo.toml
+
+  server:
+    # Rust port of the backend (server/, runs inside the Android app). Any API
+    # change must land in both backends, so backend/tests run against it too.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - name: Clippy
+        run: cargo clippy --manifest-path server/Cargo.toml --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo test --manifest-path server/Cargo.toml
+      - name: Build release binary
+        # Release, matching what ships; argon2 and thumbnailing are much
+        # slower in an unoptimised build.
+        run: cargo build --release --manifest-path server/Cargo.toml
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+      - name: Install backend test dependencies
+        working-directory: backend
+        run: uv python install 3.13 && uv sync --dev --locked
+      - name: Parity suite (backend/tests against the Rust server)
+        # python_only tests are skipped automatically (tests/conftest.py).
+        working-directory: backend
+        run: uv run pytest tests/ -q
+        env:
+          HM_PARITY_SERVER: ${{ github.workspace }}/server/target/release/hm-server
