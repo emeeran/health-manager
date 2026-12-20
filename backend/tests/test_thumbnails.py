@@ -64,7 +64,7 @@ async def test_image_thumbnail(auth_client, tmp_path, monkeypatch):
     resp = await auth_client.get(f"/api/v1/attachments/{attachment['id']}/thumbnail")
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "image/webp"
-    assert resp.headers["cache-control"].startswith("public")
+    assert resp.headers["cache-control"].startswith("private")
 
     # Content-addressed and cached on disk.
     cached = tmp_path / "thumbnails" / f"{attachment['content_hash']}.webp"

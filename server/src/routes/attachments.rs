@@ -191,7 +191,7 @@ async fn thumbnail(State(state): State<SharedState>, user: User, Path(id): Path<
     })
     .await
     .map_err(|e| ApiError::Internal(e.to_string()))??;
-    Ok(bytes_response(thumb, "image/webp", &[(header::CACHE_CONTROL, "public, max-age=31536000, immutable".into())]))
+    Ok(bytes_response(thumb, "image/webp", &[(header::CACHE_CONTROL, "private, max-age=31536000, immutable".into())]))
 }
 
 async fn page(
