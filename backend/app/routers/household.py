@@ -13,7 +13,7 @@ router = APIRouter(prefix="/household", tags=["household"])
 @router.get("", response_model=HouseholdInfo)
 async def get_household(
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> HouseholdInfo:
     household, role = await get_household_membership(user, db)
     return HouseholdInfo(id=household.id, name=household.name, my_role=role)
@@ -23,7 +23,7 @@ async def get_household(
 async def rename_household(
     body: HouseholdUpdate,
     result: tuple = Depends(require_household_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> HouseholdInfo:
     household, role = result
     household.name = body.name

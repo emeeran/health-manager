@@ -106,7 +106,7 @@ async def list_records(
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[RecordResponse]:
     await get_scoped_member(member_id, user, db)
     conditions = [HealthRecord.member_id == member_id, HealthRecord.is_deleted.is_(False)]
@@ -129,7 +129,7 @@ async def create_record(
     member_id: uuid.UUID,
     body: RecordCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> RecordResponse:
     await get_scoped_member(member_id, user, db)
     await _validate_provider(member_id, body.provider_id, user, db)
@@ -207,7 +207,7 @@ async def _get_record_scoped(
 async def list_duplicates(
     member_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     """Candidate duplicate pairs [{primary_id, duplicate_id, reason, score}]."""
     await get_scoped_member(member_id, user, db)
@@ -219,7 +219,7 @@ async def get_record(
     member_id: uuid.UUID,
     record_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> RecordResponse:
     record = await _get_record_scoped(member_id, record_id, user, db)
     return _to_response(record, await _provider_name(record, user, db))
@@ -231,7 +231,7 @@ async def update_record(
     record_id: uuid.UUID,
     body: RecordUpdate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> RecordResponse:
     record = await _get_record_scoped(member_id, record_id, user, db)
     data = body.model_dump(exclude_unset=True)
@@ -265,7 +265,7 @@ async def delete_many_records(
     member_id: uuid.UUID,
     body: RecordBulkDeleteRequest,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> RecordBulkDeleteResponse:
     """Soft-delete a batch of the member's records in one call.
 
@@ -297,7 +297,7 @@ async def delete_record(
     member_id: uuid.UUID,
     record_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     record = await _get_record_scoped(member_id, record_id, user, db)
     record.is_deleted = True  # soft delete — keeps timeline history auditable
@@ -310,7 +310,7 @@ async def merge_record(
     record_id: uuid.UUID,
     body: RecordMergeRequest,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> RecordResponse:
     """Merge this record (the duplicate) into ``duplicate_of_id``.
 
@@ -343,7 +343,7 @@ async def merge_record(
 async def count_records(
     member_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     await get_scoped_member(member_id, user, db)
     total = await db.scalar(
@@ -359,7 +359,7 @@ async def check_filenames(
     member_id: uuid.UUID,
     body: FilenameCheckRequest,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> FilenameCheckResponse:
     """Warn before uploading files this member already has.
 

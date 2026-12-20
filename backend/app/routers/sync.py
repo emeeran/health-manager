@@ -59,7 +59,7 @@ async def _status(db: AsyncSession, household_id: uuid.UUID) -> dict:
 
 
 @router.get("/status")
-async def get_status(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict:
+async def get_status(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")) -> dict:
     household, _ = await get_household_membership(user, db)
     return await _status(db, household.id)
 
@@ -68,7 +68,7 @@ async def get_status(user: User = Depends(get_current_user), db: AsyncSession = 
 async def put_settings(
     body: SettingsUpdate,
     result: tuple = Depends(require_household_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     household, _ = result
     if body.device_name is not None:
@@ -95,7 +95,7 @@ async def _lan_on(db: AsyncSession) -> None:
 
 @router.post("/pairing-mode")
 async def pairing_mode(
-    body: PairingMode, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)
+    body: PairingMode, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db, scope="function")
 ) -> dict:
     """"Add a device": for five minutes this device can be found and picked
     by another one (turns Wi-Fi sync on). ``on: false`` cancels."""
@@ -107,7 +107,7 @@ async def pairing_mode(
 
 
 @router.get("/discover")
-async def discover(result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)) -> dict:
+async def discover(result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db, scope="function")) -> dict:
     """Devices on this network with Wi-Fi sync on (``pairing``: adding a
     device right now; ``paired``: already paired here)."""
     me = await sync.device_id(db)
@@ -126,7 +126,7 @@ def _address_url(address: str) -> str:
 
 @router.post("/pair")
 async def pair(
-    body: PairRequest, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)
+    body: PairRequest, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db, scope="function")
 ) -> dict:
     """Pick a device (its address from /discover, or typed): exchange keys
     and get the 6-digit number both screens show."""
@@ -172,7 +172,7 @@ async def pair(
 
 @router.post("/pair/confirm")
 async def confirm_pair(
-    result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)
+    result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db, scope="function")
 ) -> dict:
     """The numbers match: save the pairing, then sync once (it succeeds as
     soon as both sides have confirmed)."""
@@ -205,7 +205,7 @@ async def confirm_pair(
 
 @router.post("/pairing", status_code=status.HTTP_201_CREATED)
 async def create_pairing(
-    result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)
+    result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db, scope="function")
 ) -> dict:
     """A pending peer plus the code the other device scans or pastes."""
     household, _ = result
@@ -249,7 +249,7 @@ async def _hello(db: AsyncSession, peer: SyncPeer) -> bool:
 async def add_peer(
     body: PeerCreate,
     result: tuple = Depends(require_household_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     """Pair with the device whose code this is (scanned or pasted)."""
     household, _ = result
@@ -280,7 +280,7 @@ async def add_peer(
 
 @router.delete("/peers/{peer_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_peer(
-    peer_id: str, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)
+    peer_id: str, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db, scope="function")
 ) -> None:
     household, _ = result
     peer = await db.get(SyncPeer, _uuid_or_404(peer_id))
@@ -299,7 +299,7 @@ def _uuid_or_404(value: str) -> uuid.UUID:
 
 @router.post("/peers/{peer_id}/sync")
 async def sync_now(
-    peer_id: str, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)
+    peer_id: str, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db, scope="function")
 ) -> dict:
     """One network sync with a paired device."""
     household, _ = result
@@ -319,7 +319,7 @@ async def download_sync_file(
     peer_id: str,
     background: BackgroundTasks,
     result: tuple = Depends(require_household_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> FileResponse:
     household, _ = result
     peer = await db.get(SyncPeer, _uuid_or_404(peer_id))
@@ -335,7 +335,7 @@ async def download_sync_file(
 
 @router.post("/peers/{peer_id}/export")
 async def save_sync_file(
-    peer_id: str, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db)
+    peer_id: str, result: tuple = Depends(require_household_admin), db: AsyncSession = Depends(get_db, scope="function")
 ) -> dict:
     """Save the sync file in a folder on this device (for the phone, where
     the webview can't download): Downloads, else data/sync-exports."""
@@ -354,7 +354,7 @@ async def save_sync_file(
 async def import_sync_file(
     file: UploadFile,
     result: tuple = Depends(require_household_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     household, _ = result
     fd, tmp = tempfile.mkstemp(suffix=".hmsync")

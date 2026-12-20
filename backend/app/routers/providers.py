@@ -32,7 +32,7 @@ async def _household_provider(provider_id: uuid.UUID, user: User, db: AsyncSessi
 
 @router.get("", response_model=list[ProviderResponse])
 async def list_providers(
-    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")
 ) -> list[Provider]:
     household_id = await get_household_id(user, db)
     rows = await db.scalars(
@@ -45,7 +45,7 @@ async def list_providers(
 async def create_provider(
     body: ProviderCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> Provider:
     provider = Provider(household_id=await get_household_id(user, db), **body.model_dump())
     db.add(provider)
@@ -57,7 +57,7 @@ async def create_provider(
 async def get_provider(
     provider_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> Provider:
     return await _household_provider(provider_id, user, db)
 
@@ -67,7 +67,7 @@ async def update_provider(
     provider_id: uuid.UUID,
     body: ProviderUpdate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> Provider:
     provider = await _household_provider(provider_id, user, db)
     for field, value in body.model_dump(exclude_unset=True).items():
@@ -80,7 +80,7 @@ async def update_provider(
 async def delete_provider(
     provider_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     provider = await _household_provider(provider_id, user, db)
     await detach_provider(db, provider.id)
@@ -92,7 +92,7 @@ async def delete_provider(
 async def list_assignments(
     member_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[AssignmentResponse]:
     await get_scoped_member(member_id, user, db)
     rows = (
@@ -122,7 +122,7 @@ async def assign_provider(
     member_id: uuid.UUID,
     body: AssignmentCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> AssignmentResponse:
     await get_scoped_member(member_id, user, db)
     provider = await _household_provider(body.provider_id, user, db)
@@ -154,7 +154,7 @@ async def update_assignment(
     assignment_id: uuid.UUID,
     body: AssignmentUpdate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> AssignmentResponse:
     await get_scoped_member(member_id, user, db)
     assignment = await db.get(ProviderAssignment, assignment_id)
@@ -179,7 +179,7 @@ async def unassign_provider(
     member_id: uuid.UUID,
     assignment_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     await get_scoped_member(member_id, user, db)
     assignment = await db.get(ProviderAssignment, assignment_id)

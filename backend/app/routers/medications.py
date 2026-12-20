@@ -29,7 +29,7 @@ async def list_medications(
     member_id: uuid.UUID,
     med_status: str | None = Query(default=None, alias="status"),
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[MedicationResponse]:
     await get_scoped_member(member_id, user, db)
     conditions = [Medication.member_id == member_id]
@@ -46,7 +46,7 @@ async def create_medication(
     member_id: uuid.UUID,
     body: MedicationCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> MedicationResponse:
     await get_scoped_member(member_id, user, db)
     if body.record_id is not None:
@@ -79,7 +79,7 @@ async def update_medication(
     med_id: uuid.UUID,
     body: MedicationUpdate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> MedicationResponse:
     med = await _get_med_scoped(member_id, med_id, user, db)
     updates = body.model_dump(exclude_unset=True)
@@ -106,7 +106,7 @@ async def delete_medication(
     member_id: uuid.UUID,
     med_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     med = await _get_med_scoped(member_id, med_id, user, db)
     await db.delete(med)

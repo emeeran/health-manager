@@ -26,7 +26,7 @@ router = APIRouter(prefix="/members/{member_id}/emergency", tags=["emergency"])
 async def emergency_card(
     member_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> EmergencyCard:
     member = await get_scoped_member(member_id, user, db)
 

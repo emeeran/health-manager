@@ -22,7 +22,7 @@ async def list_vitals(
     since: datetime | None = None,
     limit: int = Query(default=500, le=2000),
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[VitalMeasurement]:
     await get_scoped_member(member_id, user, db)
     conditions = [VitalMeasurement.member_id == member_id]
@@ -44,7 +44,7 @@ async def create_vital(
     member_id: uuid.UUID,
     body: VitalCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> VitalMeasurement:
     await get_scoped_member(member_id, user, db)
     vital = VitalMeasurement(
@@ -78,7 +78,7 @@ async def delete_vital(
     member_id: uuid.UUID,
     vital_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     vital = await _get_vital_scoped(member_id, vital_id, user, db)
     await db.delete(vital)

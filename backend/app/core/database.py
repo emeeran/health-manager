@@ -72,6 +72,13 @@ async def create_tables() -> None:
 
 
 async def get_db():
+    """Request session; commits when the endpoint returns.
+
+    Always use ``Depends(get_db, scope="function")``. The default (request)
+    scope runs this cleanup *after* the response is sent, so a client could
+    read stale data straight after a write, or get a 200 for a commit that
+    then fails. tests/test_health.py checks every route.
+    """
     async with SessionLocal() as session:
         try:
             yield session

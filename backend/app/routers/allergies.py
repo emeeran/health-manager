@@ -32,7 +32,7 @@ async def _get_allergy_or_404(
 async def list_allergies(
     member_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[Allergy]:
     """List all allergies for a member."""
     await get_scoped_member(member_id, user, db)
@@ -44,7 +44,7 @@ async def create_allergy(
     member_id: uuid.UUID,
     body: AllergyCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> Allergy:
     """Add an allergy."""
     await get_scoped_member(member_id, user, db)
@@ -67,7 +67,7 @@ async def update_allergy(
     allergy_id: uuid.UUID,
     body: AllergyUpdate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> Allergy:
     """Update an allergy."""
     await get_scoped_member(member_id, user, db)
@@ -86,7 +86,7 @@ async def delete_allergy(
     member_id: uuid.UUID,
     allergy_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     """Delete an allergy."""
     await get_scoped_member(member_id, user, db)
@@ -104,7 +104,7 @@ conflicts_router = APIRouter(prefix="/members/{member_id}", tags=["allergies"])
 async def get_allergy_conflicts(
     member_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[dict]:
     """Flag active medications that match a known allergy (name match).
 

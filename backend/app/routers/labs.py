@@ -20,7 +20,7 @@ async def list_labs(
     member_id: uuid.UUID,
     limit: int = Query(default=200, le=1000),
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[LabResult]:
     await get_scoped_member(member_id, user, db)
     rows = await db.scalars(
@@ -37,7 +37,7 @@ async def lab_trends(
     member_id: uuid.UUID,
     keys: str | None = Query(default=None, description="Comma-separated test keys"),
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[TrendSeriesResponse]:
     """Numeric results grouped per test (name variants and count units
     unified, duplicates removed), most recently measured test first."""
@@ -55,7 +55,7 @@ async def create_lab(
     member_id: uuid.UUID,
     body: LabCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> LabResult:
     await get_scoped_member(member_id, user, db)
     lab = LabResult(member_id=member_id, **body.model_dump())
@@ -70,7 +70,7 @@ async def delete_lab(
     member_id: uuid.UUID,
     lab_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     await get_scoped_member(member_id, user, db)
     lab = await db.get(LabResult, lab_id)

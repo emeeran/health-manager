@@ -22,7 +22,7 @@ async def _household_member_ids(user: User, db: AsyncSession):
 @router.get("", response_model=list[ReminderResponse])
 async def list_reminders(
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[Reminder]:
     rows = await db.scalars(
         select(Reminder)
@@ -37,7 +37,7 @@ async def list_reminders(
 async def create_reminder(
     body: ReminderCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> Reminder:
     await get_scoped_member(body.member_id, user, db)
     reminder = Reminder(**body.model_dump())
@@ -63,7 +63,7 @@ async def update_reminder(
     reminder_id: uuid.UUID,
     body: ReminderUpdate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> Reminder:
     reminder = await _get_reminder(reminder_id, user, db)
     for field, value in body.model_dump(exclude_unset=True).items():
@@ -77,7 +77,7 @@ async def update_reminder(
 async def delete_reminder(
     reminder_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     reminder = await _get_reminder(reminder_id, user, db)
     await db.delete(reminder)
