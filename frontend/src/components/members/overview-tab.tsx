@@ -1,5 +1,6 @@
 import { Cake, Droplets, HeartPulse, UserRound } from "lucide-react";
 import { CareTeamSection } from "./care-team-section";
+import { TodaysMedicinesCard } from "../medicines/todays-medicines-card";
 import AppointmentsSection from "../appointments/appointments-section";
 import RemindersSection from "../reminders/reminders-section";
 import type { Member } from "../../lib/types/member";
@@ -22,6 +23,8 @@ export function OverviewTab({ member }: { member?: Member }) {
 
   return (
     <div className="space-y-6">
+      {member && <TodaysMedicinesCard memberId={member.id} />}
+
       <section
         aria-label="Member summary"
         className="rounded-xl border border-border bg-card p-4 shadow-sm"

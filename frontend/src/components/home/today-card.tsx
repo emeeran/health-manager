@@ -1,9 +1,8 @@
-import { Bell, CalendarClock, CheckCircle2, Pill, Sun } from "lucide-react";
+import { Bell, CalendarClock, CheckCircle2, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import useSWR from "swr";
 import { getToday } from "../../lib/api/dashboard";
-import { doseTime } from "../../lib/types/adherence";
 import type { TodaySummary } from "../../lib/types/today";
 import { formatDateTime } from "../../lib/utils";
 
@@ -30,7 +29,8 @@ function Group({
 const rowLink =
   "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 hover:text-primary";
 
-/** Household-wide "what needs doing today": doses, appointments, reminders. */
+/** Household-wide "what needs doing today": appointments and reminders.
+ * Medicine doses live on each member's page (TodaysMedicinesCard). */
 export function TodayCard() {
   const { data, error } = useSWR<TodaySummary>("dashboard-today", getToday, {
     revalidateOnFocus: false,
@@ -47,15 +47,16 @@ export function TodayCard() {
   }
   if (!data) return null;
 
-  const empty =
-    data.doses.length === 0 &&
-    data.appointments.length === 0 &&
-    data.reminders.length === 0;
+  const empty = data.appointments.length === 0 && data.reminders.length === 0;
 
   return (
     <section
       aria-labelledby="today-heading"
-      className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm"
+      className={
+        empty
+          ? "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 shadow-sm"
+          : "space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm"
+      }
     >
       <h2
         id="today-heading"
@@ -68,7 +69,7 @@ export function TodayCard() {
       {empty ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <CheckCircle2 className="size-4" aria-hidden />
-          Nothing due today
+          No appointments or reminders today
         </p>
       ) : (
         <>
@@ -116,31 +117,6 @@ export function TodayCard() {
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {formatDateTime(a.scheduled_at)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </Group>
-          )}
-          {data.doses.length > 0 && (
-            <Group
-              title="Medicine doses"
-              icon={<Pill className="size-3.5" aria-hidden />}
-            >
-              {data.doses.map((d) => (
-                <li key={`${d.medication_id}-${d.slot}`}>
-                  <Link to={`/members/${d.member_id}`} className={rowLink}>
-                    <span className="text-sm font-medium">
-                      {d.medicine}
-                      {d.dosage ? ` ${d.dosage}` : ""}
-                      {d.dose_count > 1 ? ` × ${d.dose_count}` : ""}
-                      <span className="font-normal text-muted-foreground">
-                        {" "}
-                        · {d.member_name}
-                      </span>
-                    </span>
-                    <span className="text-xs capitalize text-muted-foreground">
-                      {d.slot} · {doseTime(d.scheduled_time)}
                     </span>
                   </Link>
                 </li>

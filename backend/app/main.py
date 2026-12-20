@@ -33,6 +33,7 @@ from app.routers import (
     records,
     reference_ranges,
     reminders,
+    scan_ai,
     sync,
     vitals,
 )
@@ -120,6 +121,7 @@ def create_app() -> FastAPI:
     app.include_router(reminders.router, prefix="/api/v1")
     app.include_router(appointments.router, prefix="/api/v1")
     app.include_router(appointments.upcoming_router, prefix="/api/v1")
+    app.include_router(scan_ai.router, prefix="/api/v1")
     app.include_router(reference_ranges.router, prefix="/api/v1")
     app.include_router(backup.router, prefix="/api/v1")
     app.include_router(sync.router, prefix="/api/v1")

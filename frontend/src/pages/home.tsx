@@ -1,4 +1,6 @@
-import { Loader2 } from "lucide-react";
+import { Loader2, ScanLine } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import useSWR from "swr";
 import {
   AlertStrip,
@@ -7,6 +9,8 @@ import {
   QuickActions,
 } from "../components/home/dashboard-cards";
 import { ActivityFeed } from "../components/home/activity-feed";
+import { ScanRecordModal } from "../components/scan/scan-record-modal";
+import { useFileDrop } from "../hooks/use-file-drop";
 import { RefillReminders } from "../components/home/refill-reminders";
 import { TodayCard } from "../components/home/today-card";
 import { UpcomingAppointments } from "../components/home/upcoming-appointments";
@@ -24,6 +28,9 @@ function greeting(): string {
 }
 
 export default function Home() {
+  const navigate = useNavigate();
+  // Scan from Home: the dialog asks whose record it is.
+  const [scan, setScan] = useState<{ files: File[] } | null>(null);
   const { data: members } = useSWR<Member[]>("/members", listMembers);
   const {
     data: summary,
@@ -33,6 +40,9 @@ export default function Home() {
     revalidateOnFocus: false,
     dedupingInterval: 30_000,
   });
+
+  const canScan = (members?.length ?? 0) > 0;
+  const dragging = useFileDrop((files) => setScan({ files }), canScan && !scan);
 
   if (isLoading || (!summary && !error)) {
     return (
@@ -65,9 +75,9 @@ export default function Home() {
   const firstMemberId = activeMembers[0]?.id ?? "";
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
+    <div className="mx-auto max-w-5xl space-y-5">
+      <header className="space-y-0.5">
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
           {greeting()}, {householdName}
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -78,11 +88,16 @@ export default function Home() {
         </p>
       </header>
 
-      <TodayCard />
+      <HealthOverview scores={scores} members={activeMembers} />
 
-      <QuickActions firstMemberId={firstMemberId} />
+      <QuickActions
+        firstMemberId={firstMemberId}
+        onScan={() => setScan({ files: [] })}
+      />
 
       <AlertStrip alerts={alerts} />
+
+      <TodayCard />
 
       <RefillReminders
         reminders={summary?.medication_summary?.refill_reminders ?? []}
@@ -92,9 +107,35 @@ export default function Home() {
 
       <FamilyStrip members={activeMembers} />
 
-      <HealthOverview scores={scores} members={activeMembers} />
-
       <ActivityFeed summary={summary ?? {}} />
+
+      {scan && (
+        <ScanRecordModal
+          initialFiles={scan.files}
+          onClose={() => setScan(null)}
+          onSaved={(record, memberId) => {
+            setScan(null);
+            void navigate(`/members/${memberId}/records/${record.id}`);
+          }}
+        />
+      )}
+
+      {dragging && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-primary/10 p-6"
+        >
+          <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-card px-10 py-8 text-center shadow-lg">
+            <ScanLine className="size-8 text-primary" />
+            <p className="text-base font-semibold">
+              Drop to scan into a new record
+            </p>
+            <p className="text-sm text-muted-foreground">
+              You choose the member and review everything before saving
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

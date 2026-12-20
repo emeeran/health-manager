@@ -1,11 +1,12 @@
 import { LogOut, Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import useSWR from "swr";
 import { logout } from "../../lib/api/auth";
 import { useEscClose } from "../../hooks/use-esc-close";
 import { applyTheme, getInitialTheme, type Theme } from "../../lib/theme";
 import type { User } from "../../lib/types/auth";
+import { AppLogo } from "./app-logo";
 import { NotificationBell } from "./notification-bell";
 import { cn } from "../../lib/utils";
 
@@ -36,14 +37,23 @@ export function Header() {
   }
 
   return (
-    <header className="flex h-16 items-center gap-3 border-b border-border bg-card px-4">
-      <div className="ml-auto flex items-center gap-2">
+    <header className="flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-3 border-b border-border bg-card px-3 pt-[env(safe-area-inset-top)] sm:px-4 md:h-16 md:pt-0">
+      {/* Phones have no sidebar, so the brand sits in the header. */}
+      <Link
+        to="/"
+        className="flex min-w-0 items-center gap-2 rounded-lg md:hidden"
+        aria-label="Family Health Manager — home"
+      >
+        <AppLogo className="size-8 shrink-0" />
+        <span className="truncate text-sm font-semibold">Health Manager</span>
+      </Link>
+      <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <NotificationBell />
         <button
           type="button"
           onClick={toggleTheme}
           aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           {theme === "dark" ? (
             <Sun className="size-5" aria-hidden />
@@ -58,7 +68,9 @@ export function Header() {
             onClick={() => setMenuOpen((open) => !open)}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted"
+            // The name is hidden on phones; keep it as the accessible name.
+            aria-label={user?.username ?? "Account"}
+            className="flex min-h-10 items-center gap-2 rounded-lg px-1.5 text-sm transition-colors hover:bg-muted sm:px-2"
           >
             <span
               className={cn(
@@ -90,7 +102,7 @@ export function Header() {
                   type="button"
                   role="menuitem"
                   onClick={handleLogout}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-sm text-danger transition-colors hover:bg-danger/10"
+                  className="flex min-h-10 w-full items-center gap-2 px-3 text-sm text-danger transition-colors hover:bg-danger/10"
                 >
                   <LogOut className="size-4" aria-hidden />
                   Logout

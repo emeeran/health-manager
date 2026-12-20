@@ -1,6 +1,6 @@
 import { Pill, Printer } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import useSWR from "swr";
 import { ExportMedicinesButton } from "../components/medicines/export-medicines-button";
 import { MedicationManager } from "../components/medicines/medication-manager";
@@ -10,9 +10,19 @@ import type { Member } from "../lib/types/member";
 export default function Medicines() {
   const { data: members, isLoading: membersLoading } =
     useSWR<Member[]>("/members");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Default the picker to the first household member until a choice is made.
-  const memberId = selectedId ?? members?.[0]?.id ?? "";
+  // ?member=<id> (from a member page's "Today's medicines" card) preselects.
+  const [searchParams] = useSearchParams();
+  const [selectedId, setSelectedId] = useState<string | null>(
+    searchParams.get("member"),
+  );
+  // Default the picker to the first household member until a choice is made
+  // (or when the preselected id is not a current member).
+  const memberId =
+    (selectedId && members?.some((m) => m.id === selectedId)
+      ? selectedId
+      : null) ??
+    members?.[0]?.id ??
+    "";
 
   const {
     data: medications,
@@ -24,9 +34,9 @@ export default function Medicines() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
             <Pill className="size-6 text-primary" aria-hidden />
             Medicines
           </h1>

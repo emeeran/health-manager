@@ -43,7 +43,7 @@ export function NotificationBell() {
         onClick={() => setOpen((o) => !o)}
         aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`}
         aria-expanded={open}
-        className="relative rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="relative flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         <Bell className="size-5" aria-hidden />
         {unread > 0 && (
@@ -65,7 +65,7 @@ export function NotificationBell() {
           />
           <div
             role="menu"
-            className="absolute right-0 z-20 mt-1 w-80 rounded-lg border border-border bg-card py-1 shadow-lg"
+            className="absolute right-0 z-20 mt-1 w-80 rounded-lg border border-border bg-card py-1 shadow-lg max-sm:fixed max-sm:inset-x-3 max-sm:top-[calc(3.5rem+env(safe-area-inset-top))] max-sm:mt-1 max-sm:w-auto"
           >
             <div className="flex items-center justify-between px-3 py-1.5">
               <p className="text-xs text-muted-foreground">Notifications</p>

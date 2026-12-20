@@ -25,6 +25,7 @@ pub mod storage;
 pub mod sync;
 pub mod sync_discovery;
 pub mod sync_pairing;
+pub mod tls;
 pub mod validate;
 
 use std::sync::Arc;
@@ -56,6 +57,7 @@ pub type SharedState = Arc<AppState>;
 
 /// Open the database, create/verify its schema and key, build the state.
 pub async fn init(cfg: Config) -> Result<SharedState, String> {
+    tls::install();
     cfg.validate()?;
     let cipher = crypto::Cipher::new(&cfg.encryption_key, &cfg.secret_key)?;
     // A queued restore swaps the DB file, so it runs before anything opens it.
@@ -85,7 +87,9 @@ pub async fn init(cfg: Config) -> Result<SharedState, String> {
     }))
 }
 
-const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+/// `'wasm-unsafe-eval'` lets on-device OCR (tesseract.js) compile WASM; it
+/// allows WebAssembly only, not eval() of JavaScript. Mirrors middleware.py.
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
 font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'; \
 base-uri 'self'; form-action 'self'";
 

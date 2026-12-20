@@ -794,6 +794,7 @@ fn summary(sent: (usize, usize, usize), got: &Applied) -> Value {
 // ── network client ─────────────────────────────────────────────────────
 
 fn client(timeout: Duration, connect: Duration) -> reqwest::Client {
+    crate::tls::install();
     reqwest::Client::builder()
         .timeout(timeout)
         .connect_timeout(connect)

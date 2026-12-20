@@ -123,7 +123,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; "
-            "script-src 'self'; "
+            # wasm-unsafe-eval: on-device OCR (tesseract.js) compiles WASM;
+            # it allows WebAssembly only, not eval() of JavaScript.
+            "script-src 'self' 'wasm-unsafe-eval'; "
             "style-src 'self' 'unsafe-inline'; "
             "font-src 'self' data:; "
             "img-src 'self' data: blob:; "

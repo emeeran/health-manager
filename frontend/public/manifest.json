@@ -1,7 +1,7 @@
 {
   "name": "Family Health Manager",
   "short_name": "FHM",
-  "description": "Self-hosted family health records with AI-powered insights",
+  "description": "Self-hosted family health records",
   "start_url": "/",
   "id": "/?source=pwa",
   "display": "standalone",
