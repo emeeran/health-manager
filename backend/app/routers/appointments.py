@@ -85,7 +85,7 @@ async def _get_scoped(
 async def list_appointments(
     member_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[AppointmentResponse]:
     await get_scoped_member(member_id, user, db)
     rows = list(
@@ -104,7 +104,7 @@ async def create_appointment(
     member_id: uuid.UUID,
     body: AppointmentCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> AppointmentResponse:
     await get_scoped_member(member_id, user, db)
     await _validate_provider(body.provider_id, user, db)
@@ -123,7 +123,7 @@ async def update_appointment(
     appointment_id: uuid.UUID,
     body: AppointmentUpdate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> AppointmentResponse:
     appointment = await _get_scoped(member_id, appointment_id, user, db)
     data = body.model_dump(exclude_unset=True)
@@ -149,7 +149,7 @@ async def delete_appointment(
     member_id: uuid.UUID,
     appointment_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     appointment = await _get_scoped(member_id, appointment_id, user, db)
     await db.delete(appointment)
@@ -160,7 +160,7 @@ async def delete_appointment(
 async def upcoming_appointments(
     limit: int = Query(default=10, ge=1, le=50),
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[AppointmentResponse]:
     """Scheduled appointments from now on, across the caller's household."""
     household_id = await get_household_id(user, db)

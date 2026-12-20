@@ -31,7 +31,7 @@ def _resolve_token(request: Request) -> str | None:
     return None
 
 
-async def get_current_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
+async def get_current_user(request: Request, db: AsyncSession = Depends(get_db, scope="function")) -> User:
     from fastapi import HTTPException, status
 
     token = _resolve_token(request)
@@ -50,7 +50,7 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
     return user
 
 
-async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)) -> User | None:
+async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db, scope="function")) -> User | None:
     try:
         return await get_current_user(request, db)
     except Exception:
@@ -83,7 +83,7 @@ async def registration_open(db: AsyncSession) -> bool:
     return await db.scalar(select(User.id).limit(1)) is None
 
 
-async def require_registration_open(db: AsyncSession = Depends(get_db)) -> None:
+async def require_registration_open(db: AsyncSession = Depends(get_db, scope="function")) -> None:
     from fastapi import HTTPException, status
 
     if not await registration_open(db):
@@ -124,7 +124,7 @@ async def get_household_id(user: User, db: AsyncSession) -> uuid.UUID:
 
 
 async def require_household_admin(
-    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")
 ):
     """Dependency: 403 unless the caller is a household admin.
 

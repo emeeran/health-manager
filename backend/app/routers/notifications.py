@@ -17,7 +17,7 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 async def list_notifications(
     limit: int = 50,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     household, _ = await get_household_membership(user, db)
     items = await notifications_service.list_notifications(
@@ -32,7 +32,7 @@ async def list_notifications(
 @router.get("/unread-count")
 async def unread_count(
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     household, _ = await get_household_membership(user, db)
     return {"unread": await notifications_service.unread_count(db, household.id, user.id)}
@@ -41,7 +41,7 @@ async def unread_count(
 @router.post("/read-all")
 async def read_all(
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     household, _ = await get_household_membership(user, db)
     marked = await notifications_service.mark_all_read(db, household.id, user.id)
@@ -53,7 +53,7 @@ async def read_all(
 async def mark_read(
     notification_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     household, _ = await get_household_membership(user, db)
     if not await notifications_service.mark_read(db, notification_id, household.id, user.id):

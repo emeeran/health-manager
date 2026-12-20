@@ -115,7 +115,7 @@ async def list_conditions(
     member_id: uuid.UUID,
     condition_status: ConditionStatus | None = Query(default=None, alias="status"),
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[ConditionResponse]:
     """List a member's problem list, newest episode first."""
     await get_scoped_member(member_id, user, db)
@@ -135,7 +135,7 @@ async def create_condition(
     member_id: uuid.UUID,
     body: ConditionCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ConditionResponse:
     """Add an episode to the member's problem list."""
     await get_scoped_member(member_id, user, db)
@@ -160,7 +160,7 @@ async def get_condition(
     member_id: uuid.UUID,
     condition_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ConditionResponse:
     """Fetch one episode with linked-entity counts."""
     await get_scoped_member(member_id, user, db)
@@ -174,7 +174,7 @@ async def update_condition(
     condition_id: uuid.UUID,
     body: ConditionUpdate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ConditionResponse:
     """Update an episode (partial); course invariants hold after the merge."""
     await get_scoped_member(member_id, user, db)
@@ -198,7 +198,7 @@ async def condition_overview(
     member_id: uuid.UUID,
     condition_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> ConditionOverview:
     """The condition page: linked visits and medications, trends for the
     tracked tests, and the member's next appointments."""
@@ -297,7 +297,7 @@ async def delete_condition(
     member_id: uuid.UUID,
     condition_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     """Delete an episode; linked records/medications survive, unlinked."""
     await get_scoped_member(member_id, user, db)
@@ -341,7 +341,7 @@ async def link_record(
     condition_id: uuid.UUID,
     record_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     """Attach a record to an episode."""
     await get_scoped_member(member_id, user, db)
@@ -356,7 +356,7 @@ async def unlink_record(
     condition_id: uuid.UUID,
     record_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     """Detach a record from an episode."""
     await get_scoped_member(member_id, user, db)
@@ -373,7 +373,7 @@ async def link_medication(
     condition_id: uuid.UUID,
     medication_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     """Attach a medication to an episode."""
     await get_scoped_member(member_id, user, db)
@@ -390,7 +390,7 @@ async def unlink_medication(
     condition_id: uuid.UUID,
     medication_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     """Detach a medication from an episode."""
     await get_scoped_member(member_id, user, db)

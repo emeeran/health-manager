@@ -93,7 +93,7 @@ async def download_backup(filename: str, _: User = Depends(require_instance_admi
 @router.get("/schedule")
 async def get_backup_schedule(
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     household, _ = await get_household_membership(user, db)
     settings = _settings_dict(household)
@@ -108,7 +108,7 @@ async def put_backup_schedule(
     body: ScheduleUpdate,
     request: Request,
     result: tuple = Depends(require_household_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     """Store the schedule on the household's settings_json alongside (not
     clobbering) the ai-config keys — see jobs.get_backup_schedule."""

@@ -25,7 +25,7 @@ async def _household_id(user: User, db: AsyncSession) -> uuid.UUID:
 
 @router.get("", response_model=list[MemberResponse])
 async def list_members(
-    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")
 ) -> list[FamilyMember]:
     hid = await _household_id(user, db)
     rows = await db.scalars(
@@ -40,7 +40,7 @@ async def list_members(
 async def create_member(
     body: MemberCreate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> FamilyMember:
     hid = await _household_id(user, db)
     member = FamilyMember(household_id=hid, **body.model_dump())
@@ -61,7 +61,7 @@ async def _get_scoped(member_id: uuid.UUID, user: User, db: AsyncSession) -> Fam
 async def get_member(
     member_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> FamilyMember:
     return await _get_scoped(member_id, user, db)
 
@@ -71,7 +71,7 @@ async def update_member(
     member_id: uuid.UUID,
     body: MemberUpdate,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> FamilyMember:
     member = await _get_scoped(member_id, user, db)
     for field, value in body.model_dump(exclude_unset=True).items():
@@ -84,7 +84,7 @@ async def update_member(
 async def delete_member(
     member_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> None:
     member = await _get_scoped(member_id, user, db)
     files = await purge_member_data(db, member.id)

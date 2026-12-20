@@ -27,7 +27,7 @@ async def member_history(
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[HistoryItem]:
     """Chronological feed across domains, newest first.
 

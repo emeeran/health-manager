@@ -92,7 +92,7 @@ async def _issue(
 
 
 @router.get("/registration")
-async def registration_status(db: AsyncSession = Depends(get_db)) -> dict[str, bool]:
+async def registration_status(db: AsyncSession = Depends(get_db, scope="function")) -> dict[str, bool]:
     """Public: lets the login page hide the Register link when closed."""
     return {"open": await registration_open(db)}
 
@@ -101,7 +101,7 @@ async def registration_status(db: AsyncSession = Depends(get_db)) -> dict[str, b
 async def register(
     body: RegisterRequest,
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     _: None = Depends(require_registration_open),
 ) -> AuthResponse:
     existing = await db.scalar(select(User).where(User.username == body.username))
@@ -135,7 +135,7 @@ async def register(
 
 @router.post("/login", response_model=AuthResponse)
 async def login(
-    body: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)
+    body: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db, scope="function")
 ) -> AuthResponse:
     # Per-IP limits don't stop guessing one account from many addresses.
     limiter = getattr(request.app.state, "login_user_rate_limiter", None)
@@ -158,7 +158,7 @@ async def login(
 
 @router.post("/refresh", response_model=AuthResponse)
 async def refresh(
-    request: Request, response: Response, db: AsyncSession = Depends(get_db)
+    request: Request, response: Response, db: AsyncSession = Depends(get_db, scope="function")
 ) -> AuthResponse:
     value = request.cookies.get(REFRESH_COOKIE)
     if not value:
@@ -201,7 +201,7 @@ async def _revoke_family(db: AsyncSession, row: RefreshToken, now: datetime) -> 
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db)) -> None:
+async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db, scope="function")) -> None:
     value = request.cookies.get(REFRESH_COOKIE)
     if value:
         row = await db.scalar(

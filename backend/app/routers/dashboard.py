@@ -19,7 +19,7 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 @router.get("")
 async def get_dashboard(
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     """Aggregated household overview.
 
@@ -37,7 +37,7 @@ async def get_dashboard(
 @router.get("/today", response_model=TodayResponse)
 async def get_today(
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> TodayResponse:
     """What needs doing today across the household (read-only).
 

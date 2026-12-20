@@ -14,7 +14,7 @@ router = APIRouter(prefix="/database", tags=["database"])
 @router.get("/integrity")
 async def get_integrity(
     _user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     """Read-only structural integrity scan. Safe for any authenticated user."""
     return await check_integrity(db)
@@ -23,7 +23,7 @@ async def get_integrity(
 @router.post("/repair-orphans")
 async def post_repair_orphans(
     _admin=Depends(require_instance_admin),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     """Delete orphaned rows and null dangling references.
 

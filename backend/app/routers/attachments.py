@@ -43,7 +43,7 @@ async def upload_attachments(
     record_id: uuid.UUID,
     files: list[UploadFile],
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> list[AttachmentResponse]:
     record = await _get_record_scoped(member_id, record_id, user, db)
     if len(files) > MAX_ATTACHMENT_FILES:
@@ -97,7 +97,7 @@ async def _get_attachment_scoped(
 async def download_attachment(
     attachment_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> FastResponse:
     attachment = await _get_attachment_scoped(attachment_id, user, db)
     data = read_plaintext(attachment.file_path)
@@ -112,7 +112,7 @@ async def download_attachment(
 async def preview_attachment(
     attachment_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> FastResponse:
     attachment = await _get_attachment_scoped(attachment_id, user, db)
     data = read_plaintext(attachment.file_path)
@@ -127,7 +127,7 @@ async def preview_attachment(
 async def attachment_thumbnail(
     attachment_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> FastResponse:
     attachment = await _get_attachment_scoped(attachment_id, user, db)
     thumb = await get_or_create_thumbnail(attachment.content_hash, attachment.file_path)
@@ -144,7 +144,7 @@ async def attachment_page(
     attachment_id: uuid.UUID,
     page_number: int,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> FastResponse:
     attachment = await _get_attachment_scoped(attachment_id, user, db)
     if attachment.mime != "application/pdf":

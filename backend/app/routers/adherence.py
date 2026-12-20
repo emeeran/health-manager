@@ -23,7 +23,7 @@ router = APIRouter(prefix="/members/{member_id}/adherence", tags=["adherence"])
 async def adherence_today(
     member_id: uuid.UUID,
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> AdherenceTodayResponse:
     await get_scoped_member(member_id, user, db)
     today = date.today()

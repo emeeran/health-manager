@@ -41,7 +41,7 @@ async def _open(request: Request, db: AsyncSession, *, pending_ok: bool):
 
 
 @router.post("/hello")
-async def hello(request: Request, db: AsyncSession = Depends(get_db)) -> Response:
+async def hello(request: Request, db: AsyncSession = Depends(get_db, scope="function")) -> Response:
     """Completes a pairing started on this device; answers with our identity."""
     device, peer, plain = await _open(request, db, pending_ok=True)
     try:
@@ -56,7 +56,7 @@ async def hello(request: Request, db: AsyncSession = Depends(get_db)) -> Respons
 
 
 @router.post("/pair")
-async def pair(request: Request, db: AsyncSession = Depends(get_db)) -> dict:
+async def pair(request: Request, db: AsyncSession = Depends(get_db, scope="function")) -> dict:
     """Start pairing with this device (it must be in pairing mode): swap
     X25519 public keys; both sides then show the same 6-digit number."""
     if not sync_pairing.active():
@@ -94,7 +94,7 @@ async def pair(request: Request, db: AsyncSession = Depends(get_db)) -> dict:
 
 
 @router.post("/exchange")
-async def exchange(request: Request, db: AsyncSession = Depends(get_db)) -> Response:
+async def exchange(request: Request, db: AsyncSession = Depends(get_db, scope="function")) -> Response:
     device, peer, plain = await _open(request, db, pending_ok=True)
     try:
         cs = json.loads(plain)
@@ -126,7 +126,7 @@ async def _blob_peer(request: Request, db: AsyncSession):
 
 
 @router.get("/blob/{content_hash}")
-async def get_blob(content_hash: str, request: Request, db: AsyncSession = Depends(get_db)) -> Response:
+async def get_blob(content_hash: str, request: Request, db: AsyncSession = Depends(get_db, scope="function")) -> Response:
     peer = await _blob_peer(request, db)
     rel = (await sync.blob_paths(db, peer, {content_hash})).get(content_hash)
     data = sync.read_blob(rel) if rel else None
@@ -136,7 +136,7 @@ async def get_blob(content_hash: str, request: Request, db: AsyncSession = Depen
 
 
 @router.put("/blob/{content_hash}", status_code=status.HTTP_204_NO_CONTENT)
-async def put_blob(content_hash: str, request: Request, db: AsyncSession = Depends(get_db)) -> None:
+async def put_blob(content_hash: str, request: Request, db: AsyncSession = Depends(get_db, scope="function")) -> None:
     peer = await _blob_peer(request, db)
     data = sync.decrypt_with(peer, await request.body(), sync.REQUEST_TTL_SECONDS)
     if data is None:
