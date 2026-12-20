@@ -32,6 +32,13 @@ updates:
       desktop-minor:
         update-types: [minor, patch]
 
+  - package-ecosystem: cargo
+    directory: /server
+    schedule: { interval: weekly }
+    groups:
+      server-minor:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
