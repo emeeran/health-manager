@@ -43,6 +43,10 @@ testpaths = ["tests"]
 # The legacy C tracer silently loses events under this Python 3.12 build's
 # event loop; sys.monitoring tracks everything correctly.
 core = "sysmon"
+# The sync tests start real app servers with subprocess (tests/test_sync_cross.py);
+# measure those too, or the sync host/listener code reads as untested.
+patch = ["subprocess"]
+sigterm = true
 
 [tool.coverage.report]
 # Ratchet: measured 89% (2026-11-02, post phase 10). Floor sits 1pt under.
