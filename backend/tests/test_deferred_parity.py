@@ -3,9 +3,6 @@
 from datetime import UTC, datetime, timedelta
 
 
-# ── Web push ──────────────────────────────────────────────────────────
-
-
 # ── Scheduler jobs ────────────────────────────────────────────────────
 
 
@@ -84,5 +81,3 @@ async def test_prune_tokens(auth_client):
             select(func.count()).where(RefreshToken.token_hash == "expired-token-hash")
         )
     assert count == 0
-
-

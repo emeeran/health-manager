@@ -1,10 +1,4 @@
-"""docs/modification-idea.md features: auto-generated chat titles and the
-local auto-backup schedule (default-on + Settings endpoints).
-
-AI callables are patched at module scope (same pattern as
-test_modifications.py); conftest points Ollama at a closed port so an
-unpatched call can never reach a real provider.
-"""
+"""Local auto-backup schedule (default-on + Settings endpoints)."""
 
 import json
 
@@ -21,12 +15,6 @@ async def _household_settings() -> dict:
         ).first()
         assert household is not None
         return json.loads(household.settings_json) if household.settings_json else {}
-
-
-# ── auto-generated chat titles ────────────────────────────────────────────
-
-
-# ── pre-consultation patient-reported complaints ──────────────────────────
 
 
 # ── local auto-backup schedule ────────────────────────────────────────────

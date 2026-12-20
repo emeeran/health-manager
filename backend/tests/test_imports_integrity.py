@@ -31,12 +31,6 @@ async def _create_member(client, name: str = "Importer") -> str:
     return resp.json()["id"]
 
 
-# ── FHIR import ───────────────────────────────────────────────────────
-
-
-# ── Apple Health import ───────────────────────────────────────────────
-
-
 # ── database integrity card ───────────────────────────────────────────
 
 

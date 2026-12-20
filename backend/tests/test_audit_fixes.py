@@ -1,16 +1,10 @@
-"""Regression tests for the audit-fix batch (records, growth, extraction).
+"""Regression tests for the audit-fix batch.
 
 Each test pins one defect found in the pre-cleanup audit:
 - investigations silently dropped on create / never returned on read
-- apply-extraction duplicating lab/vital rows on retry
-- growth report 500ing on non-positive measurements
 - NaN/Infinity accepted by vital schemas
-- mislabeled extraction uploads decoding to 500 instead of 415
-- verification rows stranded PENDING when the verifier crashes
 - unbounded attachment uploads
 """
-
-
 
 from tests.test_thumbnails import make_png_bytes
 
@@ -40,12 +34,6 @@ async def test_investigations_round_trip(auth_client):
     assert got.json()["investigations"] == "CBC, HbA1c ordered"
 
 
-# ── apply-extraction idempotency ──────────────────────────────────────
-
-
-# ── growth: non-positive measurements ─────────────────────────────────
-
-
 # ── NaN / Infinity rejection ──────────────────────────────────────────
 
 
@@ -61,12 +49,6 @@ async def test_vital_rejects_nan_and_inf(auth_client):
             headers={"content-type": "application/json"},
         )
         assert resp.status_code == 422, f"{bad}: {resp.text}"
-
-
-# ── mislabeled extraction uploads ─────────────────────────────────────
-
-
-# ── verification failure settles the row ──────────────────────────────
 
 
 # ── attachment upload cap ─────────────────────────────────────────────
@@ -85,9 +67,3 @@ async def test_upload_attachments_caps_file_count(auth_client):
         f"/api/v1/members/{member_id}/records/{record['id']}/attachments", files=files
     )
     assert resp.status_code == 413, resp.text
-
-
-# ── stored credentials materialize cloud providers (desktop fix) ──────
-
-
-# ── verifier failover + tolerant verdict parsing ──────────────────────
