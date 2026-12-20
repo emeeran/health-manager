@@ -852,7 +852,7 @@ wheels = [
 
 [[package]]
 name = "health-manager"
-version = "2.1.0"
+version = "2.2.0"
 source = { virtual = "." }
 dependencies = [
     { name = "aiosqlite" },
