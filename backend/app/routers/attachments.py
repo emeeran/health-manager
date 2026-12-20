@@ -134,7 +134,8 @@ async def attachment_thumbnail(
     return Response(
         content=thumb,
         media_type="image/webp",
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        # private: authenticated health data must never sit in a shared cache.
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},
     )
 
 

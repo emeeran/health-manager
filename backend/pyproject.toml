@@ -10,6 +10,7 @@ dependencies = [
     "apscheduler>=3.11.3",
     "cryptography>=44.0.0",
     "fastapi>=0.115.0",
+    "httpx>=0.29.0",
     "passlib[argon2]>=1.7.4",
     "pillow>=13.0.0",
     "pydantic>=2.9.0",
@@ -23,7 +24,6 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
     "mypy>=1.13.0",
     "pip-audit>=2.10.0",
     "pyinstaller>=6.22.3",

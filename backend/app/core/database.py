@@ -7,6 +7,7 @@ foreign_keys is deliberately NOT enabled (matches upstream behaviour).
 import logging
 from pathlib import Path
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -19,9 +20,20 @@ class Base(DeclarativeBase):
     pass
 
 
+def _sqlite_pragmas(dbapi_conn, _record) -> None:
+    # WAL is persistent in the file, but set it on every connect so databases
+    # created before this (or by an older build) are converted too. Matches
+    # server/src/db.rs. foreign_keys stays at SQLite's default (off).
+    cursor = dbapi_conn.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.close()
+
+
 def _make_engine(url: str):
     if url.startswith("sqlite"):
-        return create_async_engine(url, connect_args={"timeout": 30})
+        eng = create_async_engine(url, connect_args={"timeout": 30})
+        event.listen(eng.sync_engine, "connect", _sqlite_pragmas)
+        return eng
     return create_async_engine(url, pool_pre_ping=True, pool_recycle=1800)
 
 
