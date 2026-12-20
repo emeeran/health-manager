@@ -1,6 +1,6 @@
 [package]
 name = "health-manager-desktop"
-version = "2.1.0"
+version = "2.2.0"
 description = "Family Health Manager — desktop shell"
 authors = ["Meeran E. Mandhini"]
 edition = "2024"
