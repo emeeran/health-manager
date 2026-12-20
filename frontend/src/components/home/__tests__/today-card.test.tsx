@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe("TodayCard", () => {
-  it("lists reminders, appointments and doses with member links", async () => {
+  it("lists reminders and appointments with member links, not doses", async () => {
     renderCard({
       date: "2026-12-12",
       doses: [
@@ -70,7 +70,7 @@ describe("TodayCard", () => {
       await screen.findByRole("heading", { name: "Today" }),
     ).toBeInTheDocument();
     const links = screen.getAllByRole("link");
-    expect(links).toHaveLength(3);
+    expect(links).toHaveLength(2);
     const reminder = screen.getByRole("link", { name: /Refill insulin/ });
     expect(reminder).toHaveAttribute("href", "/members/m1");
     expect(within(reminder).getByText(/Overdue/)).toBeInTheDocument();
@@ -78,10 +78,11 @@ describe("TodayCard", () => {
       "href",
       "/members/m1",
     );
-    const dose = screen.getByRole("link", { name: /Aspirin 75 mg/ });
-    expect(dose).toHaveAttribute("href", "/members/m2");
-    expect(dose).toHaveTextContent("13:00");
-    expect(screen.queryByText("Nothing due today")).not.toBeInTheDocument();
+    // Doses moved to each member's page (TodaysMedicinesCard).
+    expect(screen.queryByText(/Aspirin/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("No appointments or reminders today"),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the empty state", async () => {
@@ -91,7 +92,9 @@ describe("TodayCard", () => {
       appointments: [],
       reminders: [],
     });
-    expect(await screen.findByText("Nothing due today")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No appointments or reminders today"),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 });

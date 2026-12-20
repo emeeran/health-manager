@@ -42,7 +42,11 @@ appointments (`/members/{id}/appointments`, `/appointments/upcoming`,
 day-before notification job); lab trends
 (`/members/{id}/labs/trends`, grouping in `services/lab_trends.py`) and the
 condition page (`/members/{id}/conditions/{cid}/overview`,
-`condition_episodes.tracked_labs`). Removed: AI (extraction, chat, RAG, reports, audit, crawlers),
+`condition_episodes.tracked_labs`); record scanning (on-device OCR +
+rule parsing in `frontend/src/lib/scan/`) with an optional, off-by-default AI
+step (`/scan-ai/settings|models|extract`; Ollama, OpenAI-compatible or
+Anthropic; config + encrypted key in `households.settings_json["scan_ai"]`).
+Removed: other AI (extraction, chat, RAG, reports, audit, crawlers),
 cross-member search (plaintext `search_mirror` + FTS5 index; migration `fe5f6a7b8c9d`),
 2FA, share links, web push, Redis rate limiting, security audit log,
 household invitations/roles, insurance, growth, immunizations/vaccinations,

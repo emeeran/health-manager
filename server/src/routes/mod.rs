@@ -7,6 +7,7 @@ pub mod labs;
 pub mod vitals;
 pub mod medications;
 pub mod reminders;
+pub mod scan_ai;
 pub mod notifications;
 pub mod dashboard;
 pub mod backup;
@@ -52,6 +53,7 @@ pub fn api() -> Router<SharedState> {
         .nest("/dashboard", dashboard::router())
         .nest("/database", database::router())
         .nest("/backup", backup::router())
+        .nest("/scan-ai", scan_ai::router())
         .nest("/sync", sync::router())
         .merge(attachments::router())
 }

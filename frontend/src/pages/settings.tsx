@@ -3,6 +3,7 @@ import { useState } from "react";
 import { DataSection } from "../components/settings/data-section";
 import { GeneralSection } from "../components/settings/general-section";
 import { HouseholdSection } from "../components/settings/household-section";
+import { ScanAiSection } from "../components/settings/scan-ai-section";
 import { SyncSection } from "../components/settings/sync-section";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
@@ -51,7 +52,12 @@ export default function Settings() {
 
       <div role="tabpanel">
         {tab === "general" && <GeneralSection />}
-        {tab === "household" && <HouseholdSection />}
+        {tab === "household" && (
+          <div className="space-y-6">
+            <HouseholdSection />
+            <ScanAiSection />
+          </div>
+        )}
         {tab === "sync" && <SyncSection />}
         {tab === "data" && <DataSection />}
       </div>

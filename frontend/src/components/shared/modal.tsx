@@ -85,8 +85,12 @@ export function Modal({
   return (
     <div
       className={cn(
-        "fixed inset-0 z-50 flex justify-center bg-foreground/40 p-4",
-        align === "top" ? "items-start overflow-y-auto sm:p-8" : "items-center",
+        "fixed inset-0 z-50 flex justify-center bg-foreground/40",
+        // Phones: centred dialogs become bottom sheets (thumb-reachable,
+        // clear of the gesture bar); tall ones stay top-aligned and scroll.
+        align === "top"
+          ? "items-start overflow-y-auto p-3 sm:p-8"
+          : "items-end overflow-y-auto px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-8 sm:items-center sm:p-4",
       )}
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) onClose();
@@ -100,7 +104,7 @@ export function Modal({
         aria-label={label}
         tabIndex={-1}
         onKeyDown={trapTab}
-        className={cn("outline-none", className)}
+        className={cn("max-w-full outline-none", className)}
       >
         {children}
       </div>

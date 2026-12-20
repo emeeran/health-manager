@@ -53,6 +53,7 @@ push and pull request.
 | vitals, labs (+ trends, reference ranges), conditions, allergies, appointments | ported, parity tests pass |
 | medications, adherence, reminders, notifications | ported, parity tests pass |
 | dashboard, database (maintenance), backup/restore | ported, parity tests pass |
+| scan_ai (optional AI reading of scans; rustls + ring TLS, `src/tls.rs`) | ported, parity tests pass |
 | scheduler jobs | ported; covered by Rust unit tests (the Python job tests call Python directly) |
 | sync, sync_host (device sync, `src/sync.rs`, `src/routes/sync.rs`) | ported, parity tests pass; Python ⇄ Rust syncs in `tests/test_sync_cross.py` |
 

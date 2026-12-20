@@ -6,6 +6,7 @@ import {
   Pencil,
   Phone,
   EllipsisVertical,
+  ScanLine,
   ShieldCheck,
   TrendingUp,
   User,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEscClose } from "../hooks/use-esc-close";
+import { useFileDrop } from "../hooks/use-file-drop";
 import {
   Link,
   useNavigate,
@@ -35,6 +37,7 @@ import { type HealthRecord } from "../lib/types/record";
 import type { Member } from "../lib/types/member";
 import { errorMessage } from "../lib/utils";
 import { Modal } from "../components/shared/modal";
+import { ScanRecordModal } from "../components/scan/scan-record-modal";
 
 type TabId = "overview" | "records" | "trends" | "safety" | "conditions";
 
@@ -63,6 +66,21 @@ export default function MemberDetail() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  // Scan: opened by the button, by ?scan=1 (Home's quick action), or by
+  // dropping files anywhere on the page (desktop).
+  const [scan, setScan] = useState<{ files: File[] } | null>(() =>
+    searchParams.get("scan") === "1" ? { files: [] } : null,
+  );
+  useEffect(() => {
+    if (searchParams.get("scan") === null) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("scan");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+  const dragging = useFileDrop(
+    (files) => setScan({ files }),
+    !scan && !formOpen && !editOpen,
+  );
   const {
     data: member,
     error: memberError,
@@ -130,7 +148,7 @@ export default function MemberDetail() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-3xl space-y-4 sm:space-y-6">
       <Link
         to="/members"
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -139,13 +157,13 @@ export default function MemberDetail() {
         All members
       </Link>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/15 text-lg font-semibold text-primary">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-10 shrink-0 sm:size-11 items-center justify-center rounded-full bg-primary/15 text-lg font-semibold text-primary">
             {(member?.name ?? "…").charAt(0).toUpperCase()}
           </span>
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-semibold tracking-tight sm:text-2xl">
               {memberLoading ? "Loading…" : (member?.name ?? "Member")}
             </h1>
             <div className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
@@ -164,7 +182,7 @@ export default function MemberDetail() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <OverflowMenu
             items={[
               {
@@ -186,11 +204,22 @@ export default function MemberDetail() {
           />
           <button
             type="button"
+            onClick={() => setScan({ files: [] })}
+            aria-label="Scan record"
+            title="Scan a record with the camera, or drop a file on this page"
+            className="flex min-h-10 items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/15 sm:px-4"
+          >
+            <ScanLine className="size-4" aria-hidden />
+            <span className="hidden min-[400px]:inline">Scan</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setFormOpen(true)}
-            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            aria-label="New record"
+            className="flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 sm:px-4"
           >
             <CalendarPlus className="size-4" aria-hidden />
-            New record
+            <span className="hidden min-[400px]:inline">New record</span>
           </button>
         </div>
       </div>
@@ -199,7 +228,7 @@ export default function MemberDetail() {
       <div
         role="tablist"
         aria-label="Member sections"
-        className="flex gap-1 overflow-x-auto border-b border-border"
+        className="flex gap-0 overflow-x-auto border-b border-border sm:gap-1"
       >
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
@@ -211,13 +240,15 @@ export default function MemberDetail() {
             aria-controls={`member-panel-${id}`}
             onClick={() => handleTabChange(id)}
             className={
-              "inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors " +
+              // Phones: five equal icon-over-label tabs that all fit;
+              // sm+: the classic inline tab row.
+              "inline-flex min-w-0 flex-1 flex-col items-center gap-0.5 whitespace-nowrap border-b-2 px-1 py-2 text-[11px] font-medium transition-colors sm:flex-none sm:flex-row sm:gap-1.5 sm:px-4 sm:py-2.5 sm:text-sm " +
               (activeTab === id
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:border-border hover:text-foreground")
             }
           >
-            <Icon className="size-3.5" aria-hidden />
+            <Icon className="size-4 sm:size-3.5" aria-hidden />
             {label}
           </button>
         ))}
@@ -240,6 +271,35 @@ export default function MemberDetail() {
             void navigate(`/members/${memberId}/records/${record.id}`);
           }}
         />
+      )}
+
+      {scan && (
+        <ScanRecordModal
+          memberId={memberId}
+          initialFiles={scan.files}
+          onClose={() => setScan(null)}
+          onSaved={(record) => {
+            setScan(null);
+            void navigate(`/members/${memberId}/records/${record.id}`);
+          }}
+        />
+      )}
+
+      {dragging && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-primary/10 p-6 backdrop-blur-[1px]"
+        >
+          <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-card px-10 py-8 text-center shadow-lg">
+            <ScanLine className="size-8 text-primary" />
+            <p className="text-base font-semibold">
+              Drop to scan into a new record
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Photos or PDFs · you review everything before it is saved
+            </p>
+          </div>
+        </div>
       )}
 
       {editOpen && member && (
@@ -345,7 +405,7 @@ function OverflowMenu({ items }: { items: OverflowItem[] }) {
         aria-expanded={open}
         aria-label="More actions"
         onClick={() => setOpen((value) => !value)}
-        className="rounded-lg border border-border p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="flex size-10 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         <EllipsisVertical className="size-4" aria-hidden />
       </button>
@@ -374,7 +434,7 @@ function OverflowMenu({ items }: { items: OverflowItem[] }) {
                   setOpen(false);
                   item.onSelect();
                 }}
-                className="flex w-full items-center gap-2.5 px-3 py-2 text-sm transition-colors hover:bg-muted"
+                className="flex min-h-10 w-full items-center gap-2.5 px-3 text-sm transition-colors hover:bg-muted"
               >
                 <span className="text-muted-foreground">{item.icon}</span>
                 {item.label}

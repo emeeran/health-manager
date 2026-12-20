@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -58,11 +58,21 @@ describe("smoke", () => {
     renderWithProviders(<AppLayout />);
 
     expect(screen.getByText("Family Health Manager")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /members/i })).toBeInTheDocument();
+    // jsdom applies no CSS, so both the desktop sidebar and the phone tab
+    // bar render; check each landmark.
+    const sidebar = within(
+      screen.getByRole("navigation", { name: "Main navigation" }),
+    );
+    expect(sidebar.getByRole("link", { name: /members/i })).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /medicines/i }),
+      sidebar.getByRole("link", { name: /medicines/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /settings/i })).toBeInTheDocument();
+    expect(
+      sidebar.getByRole("link", { name: /settings/i }),
+    ).toBeInTheDocument();
+    const tabBar = within(screen.getByRole("navigation", { name: "Tab bar" }));
+    expect(tabBar.getByRole("link", { name: /members/i })).toBeInTheDocument();
+    expect(tabBar.getByRole("button", { name: /more/i })).toBeInTheDocument();
     await screen.findByText("test"); // /auth/me resolved into the header
   });
 
@@ -102,7 +112,9 @@ describe("smoke", () => {
     expect(
       screen.getByRole("group", { name: "Quick actions" }),
     ).toBeInTheDocument();
-    expect(await screen.findByText("Nothing due today")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No appointments or reminders today"),
+    ).toBeInTheDocument();
   });
 });
 
