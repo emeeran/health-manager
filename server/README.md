@@ -39,6 +39,10 @@ cd backend && HM_PARITY_SERVER=../server/target/release/hm-server \
   uv run pytest tests/test_auth.py tests/test_members.py tests/test_health.py
 ```
 
+CI (the `server` job in `.github/workflows/ci.yml`) runs clippy, the unit
+tests and the whole of `backend/tests` against a release build on every
+push and pull request.
+
 ## Port status
 
 | Python router | Status |
