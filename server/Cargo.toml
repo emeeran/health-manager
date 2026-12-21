@@ -1,6 +1,6 @@
 [package]
 name = "hm-server"
-version = "2.2.0"
+version = "2.3.0"
 description = "Family Health Manager — embedded Rust backend (same /api/v1 contract as backend/)"
 edition = "2024"
 
