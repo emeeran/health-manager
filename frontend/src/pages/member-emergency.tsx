@@ -11,6 +11,7 @@ import { Link, useParams } from "react-router-dom";
 import useSWR from "swr";
 import QRCode from "react-qr-code";
 import { getEmergencyCard } from "../lib/api/member-emergency";
+import { printPage } from "../lib/desktop";
 import { errorMessage } from "../lib/utils";
 
 function emergencyUrl(memberId: string): string {
@@ -44,8 +45,7 @@ export default function MemberEmergency() {
           role="alert"
           className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
         >
-          Could not load the emergency card.{" "}
-          {errorMessage(error, "")}
+          Could not load the emergency card. {errorMessage(error, "")}
         </p>
       </div>
     );
@@ -69,7 +69,7 @@ export default function MemberEmergency() {
         </h1>
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={printPage}
           className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
         >
           <Printer className="size-4" aria-hidden />
