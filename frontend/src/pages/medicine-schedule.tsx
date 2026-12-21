@@ -2,6 +2,7 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { MedicineScheduleCard } from "../components/medicines/medicine-schedule-card";
 import { useEscapeNavigation } from "../hooks/use-escape-navigation";
+import { printPage } from "../lib/desktop";
 
 /**
  * Printable medicine schedule (print/export from the Medicines page). Lives
@@ -25,7 +26,7 @@ export default function MedicineSchedule() {
         </Link>
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={printPage}
           className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
         >
           <Printer className="size-4" aria-hidden />

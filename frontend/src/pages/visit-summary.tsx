@@ -8,6 +8,7 @@ import { getLabTrends } from "../lib/api/lab-trends";
 import { listMedications } from "../lib/api/medications";
 import { getEmergencyCard } from "../lib/api/member-emergency";
 import { getMember } from "../lib/api/members";
+import { printPage } from "../lib/desktop";
 import { formatLabValue } from "../lib/types/lab-trend";
 import { errorMessage, formatDate, formatDateTime } from "../lib/utils";
 
@@ -87,7 +88,7 @@ export default function VisitSummary() {
       </Link>
       <button
         type="button"
-        onClick={() => window.print()}
+        onClick={printPage}
         className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
       >
         <Printer className="size-4" aria-hidden />
