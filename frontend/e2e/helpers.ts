@@ -110,12 +110,15 @@ export async function freshSession(
 ): Promise<Session> {
   const session = await createSession(username);
   await applySession(page, session);
+  // Home loads /members, which needs a session: a 200 there is proof the
+  // browser session really works before the test body starts (desktop and
+  // phone layouts alike).
+  const authed = page.waitForResponse(
+    (res) => res.url().endsWith(`${API}/members`) && res.ok(),
+    { timeout: 15_000 },
+  );
   await page.goto("/");
-  // The account button shows the username only once /auth/me has succeeded —
-  // proof the browser session really works before the test body starts.
-  await expect(page.getByRole("button", { name: username })).toBeVisible({
-    timeout: 15_000,
-  });
+  await authed;
   return session;
 }
 

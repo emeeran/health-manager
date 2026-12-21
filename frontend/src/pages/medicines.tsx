@@ -6,6 +6,9 @@ import { ExportMedicinesButton } from "../components/medicines/export-medicines-
 import { MedicationManager } from "../components/medicines/medication-manager";
 import type { Medication } from "../lib/types/medication";
 import type { Member } from "../lib/types/member";
+import { useAddParam } from "../hooks/use-add-param";
+import { useIsMobile } from "../hooks/use-is-mobile";
+import { cn } from "../lib/utils";
 
 export default function Medicines() {
   const { data: members, isLoading: membersLoading } =
@@ -31,6 +34,91 @@ export default function Medicines() {
   } = useSWR<Medication[]>(
     memberId ? `/members/${memberId}/medications` : null,
   );
+  const isMobile = useIsMobile();
+  const [addOpen, closeAdd] = useAddParam();
+
+  if (isMobile) {
+    return (
+      <div className="space-y-3">
+        {membersLoading ? (
+          <p className="p-4 text-sm text-muted-foreground">Loading members…</p>
+        ) : !members || members.length === 0 ? (
+          <p className="rounded-2xl bg-card p-6 text-center text-sm text-muted-foreground ring-1 ring-border/70">
+            Add a family member first, then track their medicines here.
+          </p>
+        ) : (
+          <>
+            {/* Member switcher: wrapping chips, never a sideways scroll. */}
+            {members.length > 1 && (
+              <div
+                role="radiogroup"
+                aria-label="Member"
+                className="flex flex-wrap gap-1.5"
+              >
+                {members.map((member) => (
+                  <button
+                    key={member.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={member.id === memberId}
+                    onClick={() => setSelectedId(member.id)}
+                    className={cn(
+                      "flex h-9 max-w-full items-center gap-1.5 rounded-full border pl-1 pr-3 text-sm font-medium transition-colors",
+                      member.id === memberId
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                        member.id === memberId
+                          ? "bg-primary-foreground/20"
+                          : "bg-primary/15 text-primary",
+                      )}
+                    >
+                      {member.name.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="truncate">
+                      {member.name.split(" ")[0]}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {memberId && (
+              <MedicationManager
+                memberId={memberId}
+                medications={medications}
+                isLoading={medicationsLoading}
+                onChange={() => {
+                  void mutate();
+                }}
+                mobile={{ addOpen, closeAdd }}
+              />
+            )}
+
+            {memberId && (medications?.length ?? 0) > 0 && (
+              <div className="flex justify-center gap-2 pt-1">
+                <ExportMedicinesButton
+                  memberId={memberId}
+                  medications={medications}
+                />
+                <Link
+                  to={`/members/${memberId}/medicine-schedule`}
+                  className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium transition-colors hover:bg-muted"
+                >
+                  <Printer className="size-4" aria-hidden />
+                  Print
+                </Link>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

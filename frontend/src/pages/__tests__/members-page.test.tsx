@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../../lib/api-client";
@@ -26,7 +27,9 @@ function renderPage() {
         provider: () => new Map(),
       }}
     >
-      <Members />
+      <MemoryRouter>
+        <Members />
+      </MemoryRouter>
     </SWRConfig>,
   );
 }

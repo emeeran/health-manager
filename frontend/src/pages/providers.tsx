@@ -2,6 +2,7 @@ import {
   Hospital,
   Loader2,
   Pencil,
+  Phone,
   Stethoscope,
   Trash2,
   UserRound,
@@ -17,6 +18,9 @@ import { ProviderEditDialog } from "../components/providers/provider-edit-dialog
 import type { Provider } from "../lib/types/provider";
 import { INPUT_CLASS, errorMessage } from "../lib/utils";
 import { useConfirm } from "../components/shared/confirm-dialog";
+import { BottomSheet } from "../components/mobile/bottom-sheet";
+import { useAddParam } from "../hooks/use-add-param";
+import { useIsMobile } from "../hooks/use-is-mobile";
 
 /** Household care directory: doctors and facilities members can be assigned to. */
 export default function Providers() {
@@ -29,6 +33,8 @@ export default function Providers() {
 
   const [editing, setEditing] = useState<Provider | null>(null);
   const confirm = useConfirm();
+  const isMobile = useIsMobile();
+  const [addOpen, closeAdd] = useAddParam();
 
   async function remove(provider: Provider) {
     const ok = await confirm({
@@ -43,19 +49,35 @@ export default function Providers() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-          <Stethoscope className="size-6 text-primary" aria-hidden />
-          Providers
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Doctors and facilities for the whole household. Assign them to members
-          from a member's page.
-        </p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-4 md:space-y-6">
+      {/* Phones: title in the top bar, the add form in a sheet (its +). */}
+      {!isMobile && (
+        <>
+          <div>
+            <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+              <Stethoscope className="size-6 text-primary" aria-hidden />
+              Providers
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Doctors and facilities for the whole household. Assign them to
+              members from a member's page.
+            </p>
+          </div>
 
-      <AddProviderForm onCreated={() => void mutate()} />
+          <AddProviderForm onCreated={() => void mutate()} />
+        </>
+      )}
+      {isMobile && addOpen && (
+        <BottomSheet title="Add a provider" onClose={closeAdd}>
+          <AddProviderForm
+            bare
+            onCreated={() => {
+              void mutate();
+              closeAdd();
+            }}
+          />
+        </BottomSheet>
+      )}
 
       {isLoading && (
         <div className="flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground">
@@ -76,22 +98,46 @@ export default function Providers() {
         <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
           <p className="text-sm font-medium">No providers yet</p>
           <p className="text-sm text-muted-foreground">
-            Add your family's doctors above.
+            {isMobile
+              ? "Tap + to add your family's doctors."
+              : "Add your family's doctors above."}
           </p>
         </div>
       )}
 
       {providers && providers.length > 0 && (
-        <ul className="space-y-2">
+        <ul
+          className={
+            isMobile
+              ? "divide-y divide-border/70 overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border/70"
+              : "space-y-2"
+          }
+        >
           {providers.map((provider) => (
             <li
               key={provider.id}
-              className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-sm"
+              className={
+                isMobile
+                  ? "flex items-center gap-3 px-3 py-2.5"
+                  : "flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-sm"
+              }
             >
               <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <UserRound className="size-4.5" aria-hidden />
               </span>
-              <div className="min-w-0 flex-1">
+              {/* Phones: tap the row to edit (no separate pencil). */}
+              <div
+                className="min-w-0 flex-1"
+                {...(isMobile && {
+                  role: "button",
+                  tabIndex: 0,
+                  "aria-label": `Edit ${provider.name}`,
+                  onClick: () => setEditing(provider),
+                  onKeyDown: (e: React.KeyboardEvent) => {
+                    if (e.key === "Enter") setEditing(provider);
+                  },
+                })}
+              >
                 <p className="text-sm font-medium">{provider.name}</p>
                 <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                   {provider.specialty && <span>{provider.specialty}</span>}
@@ -101,13 +147,24 @@ export default function Providers() {
                       {provider.hospital}
                     </span>
                   )}
-                  {provider.phone && <span>{provider.phone}</span>}
+                  {provider.phone && !isMobile && <span>{provider.phone}</span>}
                 </p>
               </div>
+              {/* Phones: one tap to call. */}
+              {isMobile && provider.phone && (
+                <a
+                  href={`tel:${provider.phone.replace(/[^\d+]/g, "")}`}
+                  aria-label={`Call ${provider.name}`}
+                  className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary"
+                >
+                  <Phone className="size-4" aria-hidden />
+                </a>
+              )}
               <button
                 type="button"
                 aria-label={`Edit ${provider.name}`}
                 onClick={() => setEditing(provider)}
+                hidden={isMobile}
                 className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <Pencil className="size-4" aria-hidden />
@@ -116,7 +173,7 @@ export default function Providers() {
                 type="button"
                 aria-label={`Remove ${provider.name}`}
                 onClick={() => void remove(provider)}
-                className="rounded-lg p-1.5 text-danger transition-colors hover:bg-danger/10"
+                className="rounded-lg p-2 text-danger transition-colors hover:bg-danger/10"
               >
                 <Trash2 className="size-4" aria-hidden />
               </button>
@@ -139,7 +196,14 @@ export default function Providers() {
   );
 }
 
-function AddProviderForm({ onCreated }: { onCreated: () => void }) {
+function AddProviderForm({
+  onCreated,
+  bare = false,
+}: {
+  onCreated: () => void;
+  /** Inside a sheet: no card chrome, stacked fields. */
+  bare?: boolean;
+}) {
   const [name, setName] = useState("");
   const [specialty, setSpecialty] = useState("");
   const [hospital, setHospital] = useState("");
@@ -175,9 +239,11 @@ function AddProviderForm({ onCreated }: { onCreated: () => void }) {
     <form
       onSubmit={submit}
       aria-label="Add provider"
-      className="rounded-xl border border-border bg-card p-5 shadow-sm"
+      className={
+        bare ? "" : "rounded-xl border border-border bg-card p-5 shadow-sm"
+      }
     >
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className={bare ? "grid gap-3" : "grid gap-3 sm:grid-cols-2"}>
         <label className="space-y-1.5 text-sm font-medium">
           Name
           <input
@@ -227,7 +293,10 @@ function AddProviderForm({ onCreated }: { onCreated: () => void }) {
       <button
         type="submit"
         disabled={busy || !name.trim()}
-        className="mt-4 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+        className={
+          "mt-4 flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60" +
+          (bare ? " min-h-12 w-full rounded-xl text-base" : "")
+        }
       >
         {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
         Add provider

@@ -132,6 +132,65 @@ test("scan a lab report photo: review, approve, labs saved", async ({
   ]);
 });
 
+test("new record form: a photo beside Type fills the form; saved on approval", async ({
+  page,
+  browser,
+}) => {
+  const session = await freshSession(page, `e2e-scan-form-${Date.now()}`);
+  const memberId = await createMember(session, "Form Scan Patient");
+  const png = await renderPng(browser, PRESCRIPTION_HTML);
+
+  await page.goto(`/members/${memberId}`);
+  await page.getByRole("button", { name: "New record" }).click();
+  const form = page
+    .getByRole("dialog", { name: "New record" })
+    .getByRole("form", { name: "New record form" });
+  // Typed before scanning: the scan must not overwrite it.
+  await form.getByLabel("Reason").fill("Typed reason");
+  await form.getByLabel("Scan or attach document").setInputFiles({
+    name: "prescription.png",
+    mimeType: "image/png",
+    buffer: png,
+  });
+
+  const save = form.getByRole("button", { name: /Approve & save/ });
+  await expect(save).toBeEnabled({ timeout: 90_000 });
+  await expect(form.getByLabel("Type")).toHaveValue("doctor_visit");
+  await expect(form.getByLabel("Date")).toHaveValue("2026-12-03");
+  await expect(form.getByLabel("Doctor / Provider")).toHaveValue(/Meena/);
+  await expect(form.getByLabel("Diagnosis")).toHaveValue(/Viral fever/i);
+  await expect(form.getByLabel("Reason")).toHaveValue("Typed reason");
+  const meds = form.getByRole("region", { name: "Medicines" });
+  await expect(meds).toContainText(/2/);
+
+  // Nothing is saved before approval.
+  const before = await api<unknown[]>(
+    session,
+    `${API}/members/${memberId}/records`,
+  );
+  expect(before.body).toHaveLength(0);
+
+  await save.click();
+  await expect(page).toHaveURL(new RegExp(`/members/${memberId}/records/`), {
+    timeout: 15_000,
+  });
+  const records = await api<{ summary: string | null; diagnosis: string }[]>(
+    session,
+    `${API}/members/${memberId}/records`,
+  );
+  expect(records.body).toHaveLength(1);
+  expect(records.body[0].summary).toContain("Typed reason");
+  expect(records.body[0].diagnosis).toMatch(/Viral fever/i);
+  const medicines = await api<{ medicine: string }[]>(
+    session,
+    `${API}/members/${memberId}/medications`,
+  );
+  expect(medicines.body.map((m) => m.medicine).sort()).toEqual([
+    "Dolo",
+    "Pantop",
+  ]);
+});
+
 test("drop a prescription PDF: medicines reviewed and added", async ({
   page,
   browser,

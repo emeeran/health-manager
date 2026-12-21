@@ -3,6 +3,7 @@
  * component so validation and payload assembly are unit-testable.
  */
 
+import type { ScanDraft } from "./scan/save";
 import type { RecordCreate, RecordType } from "./types/record";
 import { todayIso } from "./utils";
 
@@ -14,6 +15,8 @@ export interface WizardDraft {
   investigations: string;
   diagnosis: string;
   note: string;
+  /** Hospital / lab; filled by a scan (stored in clinical_data). */
+  facility: string;
 }
 
 const LAST_DOCTOR_KEY = "health-manager:last-doctor-name";
@@ -44,6 +47,7 @@ export function initialWizardDraft(): WizardDraft {
     investigations: "",
     diagnosis: "",
     note: "",
+    facility: "",
   };
 }
 
@@ -91,5 +95,67 @@ export function buildRecordPayload(
     ...(summary ? { summary } : {}),
     ...(providerName ? { doctor_name: providerName } : {}),
     ...(providerId ? { provider_id: providerId } : {}),
+    ...(draft.facility.trim()
+      ? { clinical_data: { facility: draft.facility.trim() } }
+      : {}),
+  };
+}
+
+/** Form fields a scan can fill, and where each comes from in the scan. */
+const SCAN_FIELDS = {
+  recordType: "recordType",
+  recordDate: "recordDate",
+  providerName: "doctorName",
+  facility: "facility",
+  reason: "reason",
+  investigations: "investigations",
+  diagnosis: "diagnosis",
+  note: "note",
+} as const satisfies Partial<Record<keyof WizardDraft, keyof ScanDraft>>;
+
+export type ScanFilledField = keyof typeof SCAN_FIELDS;
+
+/**
+ * Fill the form from a scan. Fields the user typed in (`touched`) are never
+ * overwritten; everything else takes the scan's value when it found one.
+ * Returns the new draft and which fields the scan filled (for highlighting).
+ */
+export function applyScanToDraft(
+  draft: WizardDraft,
+  scan: ScanDraft,
+  touched: ReadonlySet<keyof WizardDraft>,
+): { draft: WizardDraft; filled: Set<ScanFilledField> } {
+  const next = { ...draft };
+  const filled = new Set<ScanFilledField>();
+  for (const [field, source] of Object.entries(SCAN_FIELDS) as [
+    ScanFilledField,
+    keyof ScanDraft,
+  ][]) {
+    const value = scan[source];
+    if (touched.has(field) || typeof value !== "string" || !value.trim())
+      continue;
+    (next as Record<ScanFilledField, unknown>)[field] = value;
+    filled.add(field);
+  }
+  return { draft: next, filled };
+}
+
+/** The approved form, as the scan saver's draft: the form's fields (as the
+ * user left them) plus the scan's lab and medicine rows. */
+export function scanDraftFromForm(
+  draft: WizardDraft,
+  scan: ScanDraft,
+): ScanDraft {
+  if (!draft.recordType) throw new Error("Record type is required.");
+  return {
+    ...scan,
+    recordType: draft.recordType,
+    recordDate: draft.recordDate,
+    doctorName: draft.providerName,
+    facility: draft.facility,
+    reason: draft.reason,
+    investigations: draft.investigations,
+    diagnosis: draft.diagnosis,
+    note: draft.note,
   };
 }

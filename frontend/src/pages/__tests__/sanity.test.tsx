@@ -57,9 +57,8 @@ describe("smoke", () => {
 
     renderWithProviders(<AppLayout />);
 
+    // jsdom has no matchMedia, so the desktop shell renders.
     expect(screen.getByText("Family Health Manager")).toBeInTheDocument();
-    // jsdom applies no CSS, so both the desktop sidebar and the phone tab
-    // bar render; check each landmark.
     const sidebar = within(
       screen.getByRole("navigation", { name: "Main navigation" }),
     );
@@ -70,10 +69,39 @@ describe("smoke", () => {
     expect(
       sidebar.getByRole("link", { name: /settings/i }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Tab bar" }),
+    ).not.toBeInTheDocument();
+    await screen.findByText("test"); // /auth/me resolved into the header
+  });
+
+  it("renders the phone shell on a phone-sized screen", () => {
+    vi.stubGlobal(
+      "fetch",
+      makeFetchMock(() => ({ status: 200, body: [] })),
+    );
+    vi.stubGlobal(
+      "matchMedia",
+      (query: string) =>
+        ({
+          matches: query.includes("max-width"),
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+
+    renderWithProviders(<AppLayout />);
+
+    expect(
+      screen.queryByRole("navigation", { name: "Main navigation" }),
+    ).not.toBeInTheDocument();
     const tabBar = within(screen.getByRole("navigation", { name: "Tab bar" }));
     expect(tabBar.getByRole("link", { name: /members/i })).toBeInTheDocument();
+    expect(
+      tabBar.getByRole("button", { name: "Quick add" }),
+    ).toBeInTheDocument();
     expect(tabBar.getByRole("button", { name: /more/i })).toBeInTheDocument();
-    await screen.findByText("test"); // /auth/me resolved into the header
   });
 
   it("renders the Home page", async () => {
@@ -113,7 +141,7 @@ describe("smoke", () => {
       screen.getByRole("group", { name: "Quick actions" }),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText("No appointments or reminders today"),
+      await screen.findByText("Nothing scheduled today"),
     ).toBeInTheDocument();
   });
 });

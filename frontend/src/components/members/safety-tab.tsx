@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { AddInSheet } from "../mobile/add-in-sheet";
 import useSWR from "swr";
 import {
   AlertTriangle,
@@ -58,9 +59,12 @@ export function SafetyTab({ memberId }: { memberId: string }) {
 
   const conflictList = useMemo(() => conflicts ?? [], [conflicts]);
 
-  async function handleAdd(event: FormEvent<HTMLFormElement>) {
+  /** Resolves true once the allergy is saved. */
+  async function handleAdd(
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<boolean> {
     event.preventDefault();
-    if (!substance.trim()) return;
+    if (!substance.trim()) return false;
     setFormError(null);
     setSaving(true);
     try {
@@ -74,10 +78,10 @@ export function SafetyTab({ memberId }: { memberId: string }) {
       setReaction("");
       setVerified(false);
       await mutate();
+      return true;
     } catch (err) {
-      setFormError(
-        errorMessage(err, "Could not add the allergy."),
-      );
+      setFormError(errorMessage(err, "Could not add the allergy."));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -116,72 +120,80 @@ export function SafetyTab({ memberId }: { memberId: string }) {
           Allergies
         </h2>
 
-        <form
-          onSubmit={handleAdd}
-          className="rounded-xl border border-border bg-card p-4 shadow-sm"
-          aria-label="Add allergy"
-        >
-          <div className="grid gap-3 sm:grid-cols-4">
-            <label className="space-y-1.5 text-sm font-medium">
-              Substance
-              <input
-                required
-                value={substance}
-                onChange={(e) => setSubstance(e.target.value)}
-                placeholder="e.g. penicillin"
-                className={INPUT_CLASS}
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-medium">
-              Severity
-              <select
-                value={severity}
-                onChange={(e) => setSeverity(e.target.value as AllergySeverity)}
-                aria-label="Allergy severity"
-                className={INPUT_CLASS}
-              >
-                {ALLERGY_SEVERITIES.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1.5 text-sm font-medium">
-              Reaction
-              <input
-                value={reaction}
-                onChange={(e) => setReaction(e.target.value)}
-                placeholder="e.g. rash"
-                className={INPUT_CLASS}
-              />
-            </label>
-            <label className="flex items-end gap-2 pb-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={verified}
-                onChange={(e) => setVerified(e.target.checked)}
-              />
-              Clinician confirmed
-            </label>
-          </div>
-          {formError && (
-            <p
-              role="alert"
-              className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
+        <AddInSheet label="Add allergy">
+          {(done) => (
+            <form
+              onSubmit={(event) =>
+                void handleAdd(event).then((ok) => ok && done())
+              }
+              className="rounded-xl border border-border bg-card p-4 shadow-sm"
+              aria-label="Add allergy"
             >
-              {formError}
-            </p>
+              <div className="grid gap-3 sm:grid-cols-4">
+                <label className="space-y-1.5 text-sm font-medium">
+                  Substance
+                  <input
+                    required
+                    value={substance}
+                    onChange={(e) => setSubstance(e.target.value)}
+                    placeholder="e.g. penicillin"
+                    className={INPUT_CLASS}
+                  />
+                </label>
+                <label className="space-y-1.5 text-sm font-medium">
+                  Severity
+                  <select
+                    value={severity}
+                    onChange={(e) =>
+                      setSeverity(e.target.value as AllergySeverity)
+                    }
+                    aria-label="Allergy severity"
+                    className={INPUT_CLASS}
+                  >
+                    {ALLERGY_SEVERITIES.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1.5 text-sm font-medium">
+                  Reaction
+                  <input
+                    value={reaction}
+                    onChange={(e) => setReaction(e.target.value)}
+                    placeholder="e.g. rash"
+                    className={INPUT_CLASS}
+                  />
+                </label>
+                <label className="flex items-end gap-2 pb-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={verified}
+                    onChange={(e) => setVerified(e.target.checked)}
+                  />
+                  Clinician confirmed
+                </label>
+              </div>
+              {formError && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
+                >
+                  {formError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={saving}
+                className="mt-3 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+              >
+                <Plus className="size-4" aria-hidden />
+                Add allergy
+              </button>
+            </form>
           )}
-          <button
-            type="submit"
-            disabled={saving}
-            className="mt-3 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
-          >
-            <Plus className="size-4" aria-hidden />
-            Add allergy
-          </button>
-        </form>
+        </AddInSheet>
 
         {isLoading ? (
           <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
@@ -193,8 +205,7 @@ export function SafetyTab({ memberId }: { memberId: string }) {
             role="alert"
             className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
           >
-            Could not load allergies.{" "}
-            {errorMessage(listError, "")}
+            Could not load allergies. {errorMessage(listError, "")}
           </p>
         ) : (allergies ?? []).length === 0 ? (
           <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">

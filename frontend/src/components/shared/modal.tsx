@@ -20,6 +20,7 @@ export function Modal({
   testId,
   initialFocus,
   closeOnBackdrop = true,
+  sheet = false,
 }: {
   /** Accessible name of the dialog. */
   label: string;
@@ -34,6 +35,8 @@ export function Modal({
   initialFocus?: string;
   /** False for long forms where a stray click would lose work. */
   closeOnBackdrop?: boolean;
+  /** Edge-to-edge bottom sheet (phones; see BottomSheet). */
+  sheet?: boolean;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   useEscClose(true, onClose);
@@ -88,9 +91,11 @@ export function Modal({
         "fixed inset-0 z-50 flex justify-center bg-foreground/40",
         // Phones: centred dialogs become bottom sheets (thumb-reachable,
         // clear of the gesture bar); tall ones stay top-aligned and scroll.
-        align === "top"
-          ? "items-start overflow-y-auto p-3 sm:p-8"
-          : "items-end overflow-y-auto px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-8 sm:items-center sm:p-4",
+        sheet
+          ? "items-end"
+          : align === "top"
+            ? "items-start overflow-y-auto p-3 sm:p-8"
+            : "items-end overflow-y-auto px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-8 sm:items-center sm:p-4",
       )}
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) onClose();

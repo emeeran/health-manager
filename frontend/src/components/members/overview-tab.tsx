@@ -5,8 +5,9 @@ import AppointmentsSection from "../appointments/appointments-section";
 import RemindersSection from "../reminders/reminders-section";
 import type { Member } from "../../lib/types/member";
 import { parseIsoDate } from "../../lib/utils";
+import { useIsMobile } from "../../hooks/use-is-mobile";
 
-function ageFrom(birthDate: string | null): number | null {
+export function ageFrom(birthDate: string | null): number | null {
   if (!birthDate) return null;
   const born = parseIsoDate(birthDate);
   if (Number.isNaN(born.getTime())) return null;
@@ -20,34 +21,40 @@ function ageFrom(birthDate: string | null): number | null {
 /** Overview tab: member summary card + appointments/reminders/care team. */
 export function OverviewTab({ member }: { member?: Member }) {
   const age = ageFrom(member?.birth_date ?? null);
+  // Phones show these facts in the member header instead.
+  const isMobile = useIsMobile();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {member && <TodaysMedicinesCard memberId={member.id} />}
 
-      <section
-        aria-label="Member summary"
-        className="rounded-xl border border-border bg-card p-4 shadow-sm"
-      >
-        <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-          <HeartPulse className="size-4 text-primary" aria-hidden />
-          Summary
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <SummaryItem icon={UserRound} label="Relationship">
-            <span className="capitalize">{member?.relationship ?? "—"}</span>
-          </SummaryItem>
-          <SummaryItem icon={Cake} label="Age">
-            {age !== null ? `${age} ${age === 1 ? "year" : "years"} old` : "—"}
-          </SummaryItem>
-          <SummaryItem icon={Droplets} label="Blood group">
-            {member?.blood_group ?? "—"}
-          </SummaryItem>
-          <SummaryItem icon={HeartPulse} label="Medical history">
-            {member?.medical_history || "—"}
-          </SummaryItem>
-        </div>
-      </section>
+      {!isMobile && (
+        <section
+          aria-label="Member summary"
+          className="rounded-xl border border-border bg-card p-4 shadow-sm"
+        >
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+            <HeartPulse className="size-4 text-primary" aria-hidden />
+            Summary
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SummaryItem icon={UserRound} label="Relationship">
+              <span className="capitalize">{member?.relationship ?? "—"}</span>
+            </SummaryItem>
+            <SummaryItem icon={Cake} label="Age">
+              {age !== null
+                ? `${age} ${age === 1 ? "year" : "years"} old`
+                : "—"}
+            </SummaryItem>
+            <SummaryItem icon={Droplets} label="Blood group">
+              {member?.blood_group ?? "—"}
+            </SummaryItem>
+            <SummaryItem icon={HeartPulse} label="Medical history">
+              {member?.medical_history || "—"}
+            </SummaryItem>
+          </div>
+        </section>
+      )}
 
       {member && (
         <>

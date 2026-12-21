@@ -1,32 +1,41 @@
 import { Outlet } from "react-router-dom";
-import { BottomNav } from "../components/layout/bottom-nav";
+import { MobileTabBar } from "../components/mobile/mobile-tab-bar";
+import { MobileTopBar } from "../components/mobile/mobile-top-bar";
 import { Header } from "../components/layout/header";
 import { OfflineBanner } from "../components/layout/offline-banner";
 import { UpdateToast } from "../components/layout/update-toast";
 import { Sidebar } from "../components/layout/sidebar";
 import { useEscapeNavigation } from "../hooks/use-escape-navigation";
+import { useIsMobile } from "../hooks/use-is-mobile";
 import { I18nProvider } from "../lib/i18n";
+import { cn } from "../lib/utils";
 
 export default function AppLayout() {
   useEscapeNavigation();
+  // Phones get their own shell (title bar + tab bar with quick add), not the
+  // desktop sidebar/header squeezed down.
+  const isMobile = useIsMobile();
 
   return (
     <I18nProvider>
       <div className="flex h-dvh overflow-hidden">
-        <div className="hidden md:flex">
-          <Sidebar />
-        </div>
+        {!isMobile && <Sidebar />}
         <div className="flex min-w-0 flex-1 flex-col">
-          <Header />
+          {isMobile ? <MobileTopBar /> : <Header />}
           <OfflineBanner />
           <UpdateToast />
-          {/* Phones: tighter gutters, and bottom padding clears the fixed
-              tab bar plus the gesture-bar inset. */}
-          <main className="flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-6 md:pb-6">
+          <main
+            className={cn(
+              "flex-1 overflow-y-auto overflow-x-hidden overscroll-contain",
+              isMobile
+                ? "bg-background px-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-3"
+                : "px-6 pb-6 pt-6",
+            )}
+          >
             <Outlet />
           </main>
         </div>
-        <BottomNav />
+        {isMobile && <MobileTabBar />}
       </div>
     </I18nProvider>
   );

@@ -8,7 +8,6 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from "recharts";
-import { Users } from "lucide-react";
 import type { MemberScore } from "../../lib/types/dashboard";
 
 const MEMBER_COLORS = [
@@ -62,11 +61,9 @@ export default function FamilyRadar({
   });
 
   return (
-    <figure className="rounded-xl border border-border bg-card p-4 shadow-sm">
-      <figcaption className="mb-2 flex items-center gap-2 text-sm font-semibold">
-        <Users className="size-4 text-primary" aria-hidden />
-        Family comparison
-      </figcaption>
+    // Sits inside the Health overview card, so no border or heading of its own.
+    <figure className="px-2 py-3">
+      <figcaption className="sr-only">Family comparison</figcaption>
       <ResponsiveContainer width="100%" height={260}>
         <RadarChart data={chartData} cx="50%" cy="50%" outerRadius="70%">
           <PolarGrid stroke="var(--border)" />

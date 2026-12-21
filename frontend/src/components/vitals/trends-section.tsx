@@ -1,4 +1,5 @@
 import { Activity, Loader2, Plus } from "lucide-react";
+import { AddInSheet, useAddSheetDone } from "../mobile/add-in-sheet";
 import { lazy, Suspense, useState, type FormEvent } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { createVital, listVitals } from "../../lib/api/vitals";
@@ -99,10 +100,12 @@ export default function TrendsSection({ memberId }: { memberId: string }) {
       </div>
 
       <LatestTiles vitals={latest} ranges={ranges} />
-      <LogReadingForm
-        memberId={memberId}
-        onLogged={() => void handleLogged()}
-      />
+      <AddInSheet label="Log reading">
+        <LogReadingForm
+          memberId={memberId}
+          onLogged={() => void handleLogged()}
+        />
+      </AddInSheet>
 
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground">
@@ -259,6 +262,8 @@ function LogReadingForm({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const done = useAddSheetDone();
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -285,10 +290,9 @@ function LogReadingForm({
       setSecondary("");
       setMeasuredAt(nowLocalInput());
       onLogged();
+      done();
     } catch (err) {
-      setError(
-        errorMessage(err, "Could not log the reading."),
-      );
+      setError(errorMessage(err, "Could not log the reading."));
     } finally {
       setSubmitting(false);
     }

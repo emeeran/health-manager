@@ -27,7 +27,7 @@ function Group({
 }
 
 const rowLink =
-  "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 hover:text-primary";
+  "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5 hover:text-primary";
 
 /** Household-wide "what needs doing today": appointments and reminders.
  * Medicine doses live on each member's page (TodaysMedicinesCard). */
@@ -54,8 +54,8 @@ export function TodayCard() {
       aria-labelledby="today-heading"
       className={
         empty
-          ? "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 shadow-sm"
-          : "space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm"
+          ? "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-card px-3 py-2.5 shadow-sm"
+          : "space-y-2 rounded-xl border border-border bg-card p-3 shadow-sm"
       }
     >
       <h2
@@ -67,9 +67,9 @@ export function TodayCard() {
       </h2>
 
       {empty ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <CheckCircle2 className="size-4" aria-hidden />
-          No appointments or reminders today
+        <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
+          <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+          Nothing scheduled today
         </p>
       ) : (
         <>

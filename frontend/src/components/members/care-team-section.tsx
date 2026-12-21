@@ -1,4 +1,5 @@
 import { Loader2, Stethoscope, Trash2, UserRoundPlus } from "lucide-react";
+import { AddInSheet } from "../mobile/add-in-sheet";
 import { useState } from "react";
 import useSWR from "swr";
 import {
@@ -28,8 +29,9 @@ export function CareTeamSection({ memberId }: { memberId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function add() {
-    if (!providerId) return;
+  /** Resolves true once the provider is assigned. */
+  async function add(): Promise<boolean> {
+    if (!providerId) return false;
     setBusy(true);
     setError(null);
     try {
@@ -37,10 +39,10 @@ export function CareTeamSection({ memberId }: { memberId: string }) {
       setProviderId("");
       setUhid("");
       await mutate();
+      return true;
     } catch (err) {
-      setError(
-        errorMessage(err, "Could not assign provider."),
-      );
+      setError(errorMessage(err, "Could not assign provider."));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -104,46 +106,50 @@ export function CareTeamSection({ memberId }: { memberId: string }) {
       )}
 
       {(providers ?? []).length > 0 && (
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-40 flex-1 space-y-1.5 text-sm font-medium">
-            Assign a provider
-            <select
-              value={providerId}
-              onChange={(e) => setProviderId(e.target.value)}
-              className="w-full rounded-lg border border-input bg-background px-2 py-1.5 text-sm"
-            >
-              <option value="">Choose…</option>
-              {(providers ?? []).map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.name}
-                  {provider.specialty ? ` (${provider.specialty})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="w-36 space-y-1.5 text-sm font-medium">
-            UHID
-            <input
-              value={uhid}
-              onChange={(e) => setUhid(e.target.value)}
-              placeholder="Optional"
-              className="w-full rounded-lg border border-input bg-background px-2 py-1.5 text-sm"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => void add()}
-            disabled={busy || !providerId}
-            className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
-          >
-            {busy ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden />
-            ) : (
-              <UserRoundPlus className="size-4" aria-hidden />
-            )}
-            Add
-          </button>
-        </div>
+        <AddInSheet label="Assign a provider">
+          {(done) => (
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="min-w-40 flex-1 space-y-1.5 text-sm font-medium">
+                Assign a provider
+                <select
+                  value={providerId}
+                  onChange={(e) => setProviderId(e.target.value)}
+                  className="w-full rounded-lg border border-input bg-background px-2 py-1.5 text-sm"
+                >
+                  <option value="">Choose…</option>
+                  {(providers ?? []).map((provider) => (
+                    <option key={provider.id} value={provider.id}>
+                      {provider.name}
+                      {provider.specialty ? ` (${provider.specialty})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="w-36 space-y-1.5 text-sm font-medium">
+                UHID
+                <input
+                  value={uhid}
+                  onChange={(e) => setUhid(e.target.value)}
+                  placeholder="Optional"
+                  className="w-full rounded-lg border border-input bg-background px-2 py-1.5 text-sm"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void add().then((ok) => ok && done())}
+                disabled={busy || !providerId}
+                className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+              >
+                {busy ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                ) : (
+                  <UserRoundPlus className="size-4" aria-hidden />
+                )}
+                Add
+              </button>
+            </div>
+          )}
+        </AddInSheet>
       )}
       {providers && providers.length === 0 && (
         <p className="text-sm text-muted-foreground">

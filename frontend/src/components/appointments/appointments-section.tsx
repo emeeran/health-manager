@@ -9,6 +9,7 @@ import {
   Stethoscope,
   Trash2,
 } from "lucide-react";
+import { AddInSheet, useAddSheetDone } from "../mobile/add-in-sheet";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import useSWR from "swr";
@@ -98,7 +99,12 @@ export default function AppointmentsSection({
         Appointments
       </h2>
 
-      <AddAppointmentForm memberId={memberId} onCreated={() => void mutate()} />
+      <AddInSheet label="Add appointment">
+        <AddAppointmentForm
+          memberId={memberId}
+          onCreated={() => void mutate()}
+        />
+      </AddInSheet>
 
       {(error || actionError) && (
         <p
@@ -278,6 +284,8 @@ function AddAppointmentForm({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const done = useAddSheetDone();
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -301,6 +309,7 @@ function AddAppointmentForm({
       setLocation("");
       setNotes("");
       onCreated();
+      done();
     } catch (err) {
       setError(errorMessage(err, "Could not add appointment."));
     } finally {

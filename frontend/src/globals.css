@@ -134,3 +134,45 @@ body {
     print-color-adjust: exact;
   }
 }
+
+/* Phone bottom sheets slide up from the bottom edge. */
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.animate-in-sheet {
+  animation: sheet-in 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in-sheet {
+    animation: none;
+  }
+}
+
+/* Phones: touch-sized form fields everywhere. Unlayered, so it wins over
+   the utilities' small text sizes; 16px also stops mobile browsers from
+   zooming into a focused field. */
+@media (max-width: 767.98px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="file"],
+    [type="color"]
+  ),
+  select {
+    min-height: 2.75rem;
+  }
+}

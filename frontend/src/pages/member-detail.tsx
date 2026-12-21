@@ -8,6 +8,7 @@ import {
   EllipsisVertical,
   ScanLine,
   ShieldCheck,
+  Trash2,
   TrendingUp,
   User,
   UserRound,
@@ -23,7 +24,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import useSWR from "swr";
-import { OverviewTab } from "../components/members/overview-tab";
+import { OverviewTab, ageFrom } from "../components/members/overview-tab";
 import { RecordsTab } from "../components/members/records-tab";
 import { SafetyTab } from "../components/members/safety-tab";
 import { ConditionsTab } from "../components/members/conditions-tab";
@@ -38,6 +39,10 @@ import type { Member } from "../lib/types/member";
 import { errorMessage } from "../lib/utils";
 import { Modal } from "../components/shared/modal";
 import { ScanRecordModal } from "../components/scan/scan-record-modal";
+import { useConfirm } from "../components/shared/confirm-dialog";
+import { useIsMobile } from "../hooks/use-is-mobile";
+import { deleteMember } from "../lib/api/members";
+import { cn } from "../lib/utils";
 
 type TabId = "overview" | "records" | "trends" | "safety" | "conditions";
 
@@ -64,7 +69,10 @@ export default function MemberDetail() {
     setSearchParams(tab === "overview" ? {} : { tab }, { replace: true });
   }
 
-  const [formOpen, setFormOpen] = useState(false);
+  // New record: the button, or ?new=1 (the phone quick-add sheet).
+  const [formOpen, setFormOpen] = useState(
+    () => searchParams.get("new") === "1",
+  );
   const [editOpen, setEditOpen] = useState(false);
   // Scan: opened by the button, by ?scan=1 (Home's quick action), or by
   // dropping files anywhere on the page (desktop).
@@ -72,11 +80,28 @@ export default function MemberDetail() {
     searchParams.get("scan") === "1" ? { files: [] } : null,
   );
   useEffect(() => {
-    if (searchParams.get("scan") === null) return;
+    if (searchParams.get("scan") === null && searchParams.get("new") === null)
+      return;
     const next = new URLSearchParams(searchParams);
     next.delete("scan");
+    next.delete("new");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+  const isMobile = useIsMobile();
+  const confirm = useConfirm();
+
+  async function removeMember() {
+    if (!member) return;
+    const ok = await confirm({
+      title: `Remove ${member.name}?`,
+      message:
+        "This permanently deletes their records, attachments, medicines, labs, appointments and reminders.",
+      confirmLabel: "Remove",
+    });
+    if (!ok) return;
+    await deleteMember(member.id);
+    void navigate("/members", { replace: true });
+  }
   const dragging = useFileDrop(
     (files) => setScan({ files }),
     !scan && !formOpen && !editOpen,
@@ -133,6 +158,30 @@ export default function MemberDetail() {
     [member, records, recordsLoading, memberId],
   );
 
+  const menuItems: OverflowItem[] = [
+    {
+      label: "Edit member",
+      icon: <Pencil className="size-4" aria-hidden />,
+      onSelect: () => setEditOpen(true),
+    },
+    {
+      label: "ICE card",
+      icon: <Phone className="size-4" aria-hidden />,
+      onSelect: () => navigate(`/members/${memberId}/emergency`),
+    },
+    {
+      label: "Visit summary",
+      icon: <FileText className="size-4" aria-hidden />,
+      onSelect: () => navigate(`/members/${memberId}/visit-summary`),
+    },
+    {
+      label: "Remove member",
+      icon: <Trash2 className="size-4" aria-hidden />,
+      onSelect: () => void removeMember(),
+      danger: true,
+    },
+  ];
+
   const loadError = memberError ?? recordsError;
   if (loadError) {
     return (
@@ -148,87 +197,84 @@ export default function MemberDetail() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 sm:space-y-6">
-      <Link
-        to="/members"
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        All members
-      </Link>
+    <div className="mx-auto max-w-3xl space-y-3 md:space-y-6">
+      {isMobile ? (
+        <MobileMemberHero
+          member={member}
+          menuItems={menuItems}
+          onScan={() => setScan({ files: [] })}
+          onNewRecord={() => setFormOpen(true)}
+        />
+      ) : (
+        <>
+          <Link
+            to="/members"
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+            All members
+          </Link>
 
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-10 shrink-0 sm:size-11 items-center justify-center rounded-full bg-primary/15 text-lg font-semibold text-primary">
-            {(member?.name ?? "…").charAt(0).toUpperCase()}
-          </span>
-          <div className="min-w-0">
-            <h1 className="truncate text-xl font-semibold tracking-tight sm:text-2xl">
-              {memberLoading ? "Loading…" : (member?.name ?? "Member")}
-            </h1>
-            <div className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
-              {member && (
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium capitalize text-primary">
-                  {member.relationship}
-                </span>
-              )}
-              {member?.birth_date && (
-                <span className="flex items-center gap-1 text-xs">
-                  <UserRound className="size-3.5" aria-hidden />
-                  {member.birth_date}
-                </span>
-              )}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex size-10 shrink-0 sm:size-11 items-center justify-center rounded-full bg-primary/15 text-lg font-semibold text-primary">
+                {(member?.name ?? "…").charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <h1 className="truncate text-xl font-semibold tracking-tight sm:text-2xl">
+                  {memberLoading ? "Loading…" : (member?.name ?? "Member")}
+                </h1>
+                <div className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
+                  {member && (
+                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium capitalize text-primary">
+                      {member.relationship}
+                    </span>
+                  )}
+                  {member?.birth_date && (
+                    <span className="flex items-center gap-1 text-xs">
+                      <UserRound className="size-3.5" aria-hidden />
+                      {member.birth_date}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <OverflowMenu items={menuItems} />
+              <button
+                type="button"
+                onClick={() => setScan({ files: [] })}
+                aria-label="Scan record"
+                title="Scan a record with the camera, or drop a file on this page"
+                className="flex min-h-10 items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/15 sm:px-4"
+              >
+                <ScanLine className="size-4" aria-hidden />
+                <span className="hidden min-[400px]:inline">Scan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormOpen(true)}
+                aria-label="New record"
+                className="flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 sm:px-4"
+              >
+                <CalendarPlus className="size-4" aria-hidden />
+                <span className="hidden min-[400px]:inline">New record</span>
+              </button>
             </div>
           </div>
-        </div>
+        </>
+      )}
 
-        <div className="flex shrink-0 items-center gap-2">
-          <OverflowMenu
-            items={[
-              {
-                label: "Edit member",
-                icon: <Pencil className="size-4" aria-hidden />,
-                onSelect: () => setEditOpen(true),
-              },
-              {
-                label: "ICE card",
-                icon: <Phone className="size-4" aria-hidden />,
-                onSelect: () => navigate(`/members/${memberId}/emergency`),
-              },
-              {
-                label: "Visit summary",
-                icon: <FileText className="size-4" aria-hidden />,
-                onSelect: () => navigate(`/members/${memberId}/visit-summary`),
-              },
-            ]}
-          />
-          <button
-            type="button"
-            onClick={() => setScan({ files: [] })}
-            aria-label="Scan record"
-            title="Scan a record with the camera, or drop a file on this page"
-            className="flex min-h-10 items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/15 sm:px-4"
-          >
-            <ScanLine className="size-4" aria-hidden />
-            <span className="hidden min-[400px]:inline">Scan</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setFormOpen(true)}
-            aria-label="New record"
-            className="flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 sm:px-4"
-          >
-            <CalendarPlus className="size-4" aria-hidden />
-            <span className="hidden min-[400px]:inline">New record</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Tab bar */}
+      {/* Tab bar. Phones: sticky icon-over-label segments that all fit. */}
       <div
         role="tablist"
         aria-label="Member sections"
-        className="flex gap-0 overflow-x-auto border-b border-border sm:gap-1"
+        className={
+          isMobile
+            ? "sticky top-0 z-20 -mx-3 flex border-b border-border bg-background/95 px-1 backdrop-blur"
+            : "flex gap-1 overflow-x-auto border-b border-border"
+        }
       >
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
@@ -240,15 +286,15 @@ export default function MemberDetail() {
             aria-controls={`member-panel-${id}`}
             onClick={() => handleTabChange(id)}
             className={
-              // Phones: five equal icon-over-label tabs that all fit;
-              // sm+: the classic inline tab row.
-              "inline-flex min-w-0 flex-1 flex-col items-center gap-0.5 whitespace-nowrap border-b-2 px-1 py-2 text-[11px] font-medium transition-colors sm:flex-none sm:flex-row sm:gap-1.5 sm:px-4 sm:py-2.5 sm:text-sm " +
+              (isMobile
+                ? "inline-flex min-w-0 flex-1 flex-col items-center gap-0.5 whitespace-nowrap border-b-2 px-0.5 pb-1.5 pt-2 text-[11px] font-medium transition-colors "
+                : "inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ") +
               (activeTab === id
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:border-border hover:text-foreground")
             }
           >
-            <Icon className="size-4 sm:size-3.5" aria-hidden />
+            <Icon className={isMobile ? "size-5" : "size-3.5"} aria-hidden />
             {label}
           </button>
         ))}
@@ -316,6 +362,66 @@ export default function MemberDetail() {
   );
 }
 
+/** Phone member header: who they are and the big actions; the name itself
+ * is in the top bar. */
+function MobileMemberHero({
+  member,
+  menuItems,
+  onScan,
+  onNewRecord,
+}: {
+  member?: Member;
+  menuItems: OverflowItem[];
+  onScan: () => void;
+  onNewRecord: () => void;
+}) {
+  const age = ageFrom(member?.birth_date ?? null);
+  return (
+    <div className="space-y-3 rounded-2xl bg-card p-3 shadow-sm ring-1 ring-border/70">
+      <div className="flex items-center gap-3">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xl font-semibold text-primary">
+          {(member?.name ?? "…").charAt(0).toUpperCase()}
+        </span>
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="truncate font-medium capitalize">
+            {[
+              member?.relationship,
+              age !== null ? `${age} yrs` : null,
+              member?.blood_group,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "…"}
+          </p>
+          <p className="line-clamp-2 text-xs text-muted-foreground">
+            {member?.medical_history || "No medical history added"}
+          </p>
+        </div>
+        <OverflowMenu items={menuItems} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={onScan}
+          aria-label="Scan record"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary/10 text-sm font-medium text-primary active:bg-primary/20"
+        >
+          <ScanLine className="size-4" aria-hidden />
+          Scan
+        </button>
+        <button
+          type="button"
+          onClick={onNewRecord}
+          aria-label="New record"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-medium text-primary-foreground active:opacity-90"
+        >
+          <CalendarPlus className="size-4" aria-hidden />
+          New record
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Record creation modal: the guided wizard is the only path. */
 function RecordCreateModal({
   memberId,
@@ -357,6 +463,7 @@ interface OverflowItem {
   label: string;
   icon: React.ReactNode;
   onSelect: () => void;
+  danger?: boolean;
 }
 
 /** Secondary actions tucked behind a kebab button, keeping the header to
@@ -434,9 +541,16 @@ function OverflowMenu({ items }: { items: OverflowItem[] }) {
                   setOpen(false);
                   item.onSelect();
                 }}
-                className="flex min-h-10 w-full items-center gap-2.5 px-3 text-sm transition-colors hover:bg-muted"
+                className={cn(
+                  "flex min-h-10 w-full items-center gap-2.5 px-3 text-sm transition-colors hover:bg-muted",
+                  item.danger && "text-danger hover:bg-danger/10",
+                )}
               >
-                <span className="text-muted-foreground">{item.icon}</span>
+                <span
+                  className={item.danger ? undefined : "text-muted-foreground"}
+                >
+                  {item.icon}
+                </span>
                 {item.label}
               </button>
             ))}
