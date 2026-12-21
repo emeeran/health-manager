@@ -36,6 +36,7 @@ test.describe("New record form", () => {
   });
 
   test("attaches documents while creating a lab report", async ({ page }) => {
+    test.setTimeout(120_000); // real on-device OCR of the attached photo
     test.skip(!existsSync(FIXTURE_PATH), "fixture image missing");
     const session = await freshSession(page, `e2e-rec-att-${Date.now()}`);
     const memberId = await createMember(session, "Lab Patient");
@@ -47,8 +48,16 @@ test.describe("New record form", () => {
       .getByRole("form", { name: "New record form" });
     await form.getByLabel("Type").selectOption("lab_test");
     await form.locator("#wizard-attachments").setInputFiles(FIXTURE_PATH);
-    await expect(form.getByText("Attach 1 document")).toBeVisible();
-    await form.getByRole("button", { name: "Create record" }).click();
+    await expect(
+      form
+        .getByRole("list", { name: "Documents" })
+        .getByText("test-medical.png"),
+    ).toBeVisible();
+    // The document is read to fill the form; the type the user chose stays.
+    const save = form.getByRole("button", { name: "Approve & save" });
+    await expect(save).toBeEnabled({ timeout: 90_000 });
+    await expect(form.getByLabel("Type")).toHaveValue("lab_test");
+    await save.click();
 
     await expect(page).toHaveURL(new RegExp(`/members/${memberId}/records/`));
     await expect(page.getByRole("heading", { name: "Lab Test" })).toBeVisible();

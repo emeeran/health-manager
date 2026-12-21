@@ -12,13 +12,10 @@ test("home dashboard renders after login", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByText(/1 member/)).toBeVisible();
 
-  // Family strip shows the member; score cards section is present.
-  const strip = page.getByRole("navigation", { name: "Family members" });
+  // The health overview lists the member and links to their page.
+  const overview = page.getByRole("region", { name: "Health overview" });
   await expect(
-    strip.getByRole("link", { name: /Smoke Patient/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Health overview" }),
+    overview.getByRole("link", { name: /Smoke Patient/ }),
   ).toBeVisible();
   await expect(
     page.getByRole("group", { name: "Quick actions" }),

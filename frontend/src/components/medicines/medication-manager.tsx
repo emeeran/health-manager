@@ -30,17 +30,22 @@ import {
 import { INPUT_CLASS, cn, errorMessage, todayIso } from "../../lib/utils";
 import { useConfirm } from "../shared/confirm-dialog";
 import { Modal } from "../shared/modal";
+import { BottomSheet } from "../mobile/bottom-sheet";
 
 export function MedicationManager({
   memberId,
   medications,
   isLoading,
   onChange,
+  mobile,
 }: {
   memberId: string;
   medications?: Medication[];
   isLoading: boolean;
   onChange: () => void;
+  /** Phones: a card per medicine (no wide table); the add form opens in a
+   * bottom sheet driven by the page (`?add=1`). */
+  mobile?: { addOpen: boolean; closeAdd: () => void };
 }) {
   const active = (medications ?? []).filter((med) => med.status === "active");
   // Entry form stays collapsed so the page leads with the schedule table;
@@ -49,6 +54,63 @@ export function MedicationManager({
   const [editing, setEditing] = useState<Medication | null>(null);
   // One column per slot actually in use, canonical morning→bedtime order.
   const slots = usedMedicationSlots(active);
+
+  if (mobile) {
+    return (
+      <section aria-label="Manage medicines" className="space-y-3">
+        {mobile.addOpen && (
+          <BottomSheet
+            title="Add medicine"
+            onClose={mobile.closeAdd}
+            closeOnBackdrop={false}
+          >
+            <AddMedicationForm
+              memberId={memberId}
+              bare
+              onCreated={() => {
+                onChange();
+                mobile.closeAdd();
+              }}
+            />
+          </BottomSheet>
+        )}
+        {isLoading ? (
+          <div className="flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+            Loading medicines…
+          </div>
+        ) : active.length === 0 ? (
+          <p className="rounded-2xl bg-card p-6 text-center text-sm text-muted-foreground ring-1 ring-border/70">
+            No active medicines. Tap + to add one.
+          </p>
+        ) : (
+          <ul aria-label="Medicine schedule" className="space-y-2">
+            {active.map((med) => (
+              <MedicationCard
+                key={med.id}
+                memberId={memberId}
+                medication={med}
+                onChange={onChange}
+                onEdit={() => setEditing(med)}
+              />
+            ))}
+          </ul>
+        )}
+        {editing && (
+          <EditMedicationDialog
+            key={editing.id}
+            memberId={memberId}
+            medication={editing}
+            onClose={() => setEditing(null)}
+            onSaved={() => {
+              setEditing(null);
+              onChange();
+            }}
+          />
+        )}
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Manage medicines" className="space-y-4">
@@ -201,19 +263,12 @@ async function submitForm(
   }
 }
 
-function MedicationRow({
-  memberId,
-  medication,
-  slots,
-  onChange,
-  onEdit,
-}: {
-  memberId: string;
-  medication: Medication;
-  slots: MedicationSlot[];
-  onChange: () => void;
-  onEdit: () => void;
-}) {
+/** Refill and delete for one medicine, shared by the table row and card. */
+function useMedicationActions(
+  memberId: string,
+  medication: Medication,
+  onChange: () => void,
+) {
   const [busy, setBusy] = useState<"delete" | "refill" | null>(null);
   const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
@@ -252,6 +307,154 @@ function MedicationRow({
       setBusy(null);
     }
   }
+
+  return { busy, error, refilled, remove };
+}
+
+/** Phone card for one medicine: name, dose times, notes and actions. */
+function MedicationCard({
+  memberId,
+  medication,
+  onChange,
+  onEdit,
+}: {
+  memberId: string;
+  medication: Medication;
+  onChange: () => void;
+  onEdit: () => void;
+}) {
+  const { busy, error, refilled, remove } = useMedicationActions(
+    memberId,
+    medication,
+    onChange,
+  );
+  const slots = MEDICATION_SLOTS.filter((slot) =>
+    medication.schedule_json?.slots?.includes(slot),
+  );
+  const needsRefill =
+    medication.days_remaining !== null &&
+    medication.days_remaining <= REFILL_WARN_DAYS;
+  const details = [
+    medication.timing,
+    medicationDurationLabel(medication),
+    medication.provider_name,
+  ].filter(Boolean);
+
+  return (
+    <li className="rounded-2xl bg-card shadow-sm ring-1 ring-border/70">
+      <div className="flex items-start gap-3 p-3">
+        <span
+          className={cn(
+            "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-semibold",
+            medication.dose_form
+              ? doseFormClass(medication.dose_form)
+              : "bg-primary/10 text-primary",
+          )}
+        >
+          {medication.dose_form ?? <Pill className="size-4" aria-hidden />}
+        </span>
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label={`Edit ${medication.medicine}`}
+          className="min-w-0 flex-1 text-left"
+        >
+          <p className="truncate text-sm font-semibold uppercase">
+            {medication.medicine}
+            {medication.dosage && (
+              <span className="ml-1.5 font-normal normal-case text-muted-foreground">
+                {medication.dosage}
+              </span>
+            )}
+          </p>
+          {details.length > 0 && (
+            <p className="truncate text-xs text-muted-foreground">
+              {details.join(" · ")}
+            </p>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => void remove()}
+          disabled={busy !== null}
+          aria-label={`Delete ${medication.medicine}`}
+          className="-mr-1 -mt-1 flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground active:bg-danger/10 active:text-danger disabled:opacity-50"
+        >
+          {busy === "delete" ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+          ) : (
+            <Trash2 className="size-4" aria-hidden />
+          )}
+        </button>
+      </div>
+
+      {(slots.length > 0 ||
+        medication.schedule_type !== "daily" ||
+        medication.days_remaining !== null) && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 px-3 py-2">
+          {slots.map((slot) => (
+            <span
+              key={slot}
+              className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium"
+            >
+              {SLOT_LABELS[slot]}{" "}
+              <span className="font-mono tabular-nums text-muted-foreground">
+                {medicationSlotTime(medication, slot)}
+              </span>
+            </span>
+          ))}
+          {medication.schedule_type !== "daily" && (
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[11px] font-medium capitalize",
+                SCHEDULE_BADGES[medication.schedule_type],
+              )}
+            >
+              {SCHEDULE_TYPE_LABELS[medication.schedule_type]}
+            </span>
+          )}
+          <span className="ml-auto flex items-center gap-1.5 text-[11px]">
+            <RefillBadge daysRemaining={medication.days_remaining} />
+            {needsRefill && (
+              <button
+                type="button"
+                onClick={() => void refilled()}
+                disabled={busy !== null}
+                className="rounded-full border border-border px-2.5 py-1 font-medium active:bg-muted disabled:opacity-50"
+              >
+                {busy === "refill" ? "Saving…" : "Refilled"}
+              </button>
+            )}
+          </span>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="px-3 pb-2 text-xs text-danger">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function MedicationRow({
+  memberId,
+  medication,
+  slots,
+  onChange,
+  onEdit,
+}: {
+  memberId: string;
+  medication: Medication;
+  slots: MedicationSlot[];
+  onChange: () => void;
+  onEdit: () => void;
+}) {
+  const { busy, error, refilled, remove } = useMedicationActions(
+    memberId,
+    medication,
+    onChange,
+  );
 
   return (
     <tr>
@@ -640,9 +843,12 @@ function SlotPicker({
 function AddMedicationForm({
   memberId,
   onCreated,
+  bare = false,
 }: {
   memberId: string;
   onCreated: () => void;
+  /** Inside a sheet: no card chrome, full-width submit. */
+  bare?: boolean;
 }) {
   const [medicine, setMedicine] = useState("");
   const [doseForm, setDoseForm] = useState("");
@@ -760,7 +966,9 @@ function AddMedicationForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-border bg-card p-4 shadow-sm"
+      className={
+        bare ? "" : "rounded-xl border border-border bg-card p-4 shadow-sm"
+      }
       aria-label="Add medicine"
     >
       <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -976,7 +1184,10 @@ function AddMedicationForm({
       <button
         type="submit"
         disabled={submitting}
-        className="mt-4 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+        className={cn(
+          "mt-4 flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60",
+          bare && "min-h-12 w-full rounded-xl text-base",
+        )}
       >
         {submitting && <Loader2 className="size-4 animate-spin" aria-hidden />}
         Add medicine

@@ -15,7 +15,7 @@ export function UpcomingAppointments() {
   return (
     <section
       aria-label="Upcoming appointments"
-      className="space-y-3 rounded-xl border border-border bg-card p-5 shadow-sm"
+      className="space-y-2 rounded-xl border border-border bg-card p-3 shadow-sm"
     >
       <h2 className="flex items-center gap-2 text-sm font-semibold">
         <CalendarClock className="size-4 text-primary" aria-hidden />
@@ -23,7 +23,7 @@ export function UpcomingAppointments() {
       </h2>
       <ul className="divide-y divide-border">
         {data.map((appointment) => (
-          <li key={appointment.id} className="py-2 first:pt-0 last:pb-0">
+          <li key={appointment.id} className="py-1.5 first:pt-0 last:pb-0">
             <Link
               to={`/members/${appointment.member_id}`}
               className="flex flex-wrap items-baseline justify-between gap-x-3 hover:text-primary"

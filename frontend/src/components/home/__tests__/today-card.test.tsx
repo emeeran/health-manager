@@ -81,7 +81,7 @@ describe("TodayCard", () => {
     // Doses moved to each member's page (TodaysMedicinesCard).
     expect(screen.queryByText(/Aspirin/)).not.toBeInTheDocument();
     expect(
-      screen.queryByText("No appointments or reminders today"),
+      screen.queryByText("Nothing scheduled today"),
     ).not.toBeInTheDocument();
   });
 
@@ -93,7 +93,7 @@ describe("TodayCard", () => {
       reminders: [],
     });
     expect(
-      await screen.findByText("No appointments or reminders today"),
+      await screen.findByText("Nothing scheduled today"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });

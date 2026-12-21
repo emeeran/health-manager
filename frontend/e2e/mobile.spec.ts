@@ -27,9 +27,43 @@ test.describe("Mobile layout", () => {
     await tabBar.getByRole("link", { name: "Medicines" }).click();
     await expect(page).toHaveURL(/\/medicines/);
 
+    // Less frequent screens, theme and account live in the More sheet.
     await tabBar.getByRole("button", { name: "More" }).click();
-    await tabBar.getByRole("link", { name: "Settings" }).click();
+    const more = page.getByRole("dialog", { name: "More" });
+    await more.getByRole("link", { name: "Settings" }).click();
     await expect(page).toHaveURL(/\/settings/);
+    await expect(more).toBeHidden();
+  });
+
+  test("quick add asks whose record, then opens the scan", async ({ page }) => {
+    const session = await freshSession(page, `e2e-mobile-add-${Date.now()}`);
+    const a = await createMember(session, "Quick Add A");
+    await createMember(session, "Quick Add B");
+    await page.goto("/");
+
+    await page.getByRole("button", { name: "Quick add" }).click();
+    await page.getByRole("button", { name: /Scan a record/ }).click();
+    await page.getByRole("button", { name: /Quick Add A/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/members/${a}`));
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+
+  test("list screens add through a sheet from the top bar", async ({
+    page,
+  }) => {
+    await freshSession(page, `e2e-mobile-sheet-${Date.now()}`);
+    await page.goto("/members");
+    await expect(page.getByRole("form", { name: "Add member" })).toBeHidden();
+
+    await page.getByRole("button", { name: "Add member" }).click();
+    const sheet = page.getByRole("dialog", { name: "Add a member" });
+    await sheet.getByLabel("Full name").fill("Sheet Person");
+    await sheet.getByRole("button", { name: "Add member" }).click();
+    await expect(sheet).toBeHidden();
+    await expect(
+      page.getByRole("link", { name: /Sheet Person/ }),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
   });
 
   test("home leads with health overview and does not overflow", async ({
@@ -42,12 +76,14 @@ test.describe("Mobile layout", () => {
     const overview = page.getByRole("region", { name: "Health overview" });
     await expect(overview).toBeVisible();
     await expect(
-      page.getByRole("group", { name: "Quick actions" }),
+      overview.getByRole("link", { name: /Phone Patient/ }),
     ).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
     await page.goto("/medicines");
-    await expect(page.getByRole("combobox", { name: "Member" })).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Manage medicines" }),
+    ).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 
@@ -69,8 +105,9 @@ test.describe("Mobile layout", () => {
 
     await card.getByRole("link", { name: "Manage" }).click();
     await expect(page).toHaveURL(new RegExp(`/medicines\\?member=${memberId}`));
-    await expect(page.getByRole("combobox", { name: "Member" })).toHaveValue(
-      memberId,
-    );
+    // Phones list medicines as cards, not the wide table.
+    await expect(
+      page.getByRole("list", { name: "Medicine schedule" }),
+    ).toContainText("Metformin");
   });
 });

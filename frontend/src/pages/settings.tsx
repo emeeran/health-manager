@@ -17,8 +17,9 @@ export default function Settings() {
   const [tab, setTab] = useState<Tab>("general");
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
+    <div className="mx-auto max-w-3xl space-y-4 md:space-y-6">
+      {/* Phones: the top bar carries the title. */}
+      <div className="max-md:hidden">
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
           <SettingsIcon className="size-6 text-primary" aria-hidden />
           {t.settings.title}

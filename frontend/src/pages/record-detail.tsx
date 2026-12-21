@@ -78,7 +78,7 @@ export default function RecordDetail() {
     <div className="mx-auto max-w-3xl space-y-6">
       <Link
         to={`/members/${memberId}`}
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground max-md:hidden"
       >
         <ArrowLeft className="size-4" aria-hidden />
         Back to member
@@ -113,14 +113,15 @@ export default function RecordDetail() {
             type="button"
             onClick={handleDelete}
             disabled={deleting}
-            className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-danger transition-colors hover:bg-danger/10 disabled:opacity-50"
+            aria-label="Delete record"
+            className="flex size-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-border text-sm text-danger transition-colors hover:bg-danger/10 disabled:opacity-50 md:size-auto md:px-3 md:py-2"
           >
             {deleting ? (
               <Loader2 className="size-4 animate-spin" aria-hidden />
             ) : (
               <Trash2 className="size-4" aria-hidden />
             )}
-            Delete record
+            <span className="max-md:hidden">Delete record</span>
           </button>
         </div>
       </div>

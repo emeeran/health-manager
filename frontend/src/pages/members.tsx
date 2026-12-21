@@ -1,4 +1,4 @@
-import { Loader2, Trash2, UserPlus, Users } from "lucide-react";
+import { ChevronRight, Loader2, Trash2, UserPlus, Users } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import useSWR from "swr";
@@ -6,6 +6,9 @@ import { createMember, deleteMember } from "../lib/api/members";
 import { RELATIONSHIPS, type Member } from "../lib/types/member";
 import { errorMessage } from "../lib/utils";
 import { useConfirm } from "../components/shared/confirm-dialog";
+import { BottomSheet } from "../components/mobile/bottom-sheet";
+import { useAddParam } from "../hooks/use-add-param";
+import { useIsMobile } from "../hooks/use-is-mobile";
 
 function formatBirthDate(value: string | null): string {
   if (!value) return "—";
@@ -20,6 +23,8 @@ export default function Members() {
     isLoading,
     mutate,
   } = useSWR<Member[]>("/members");
+  const isMobile = useIsMobile();
+  const [addOpen, closeAdd] = useAddParam();
 
   if (error) {
     return (
@@ -37,21 +42,37 @@ export default function Members() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Members</h1>
-        <p className="text-sm text-muted-foreground">
-          People whose health records you manage.
-        </p>
-      </div>
+      {/* Phones: title in the top bar, the add form in a sheet (its +). */}
+      {!isMobile && (
+        <>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Members</h1>
+            <p className="text-sm text-muted-foreground">
+              People whose health records you manage.
+            </p>
+          </div>
 
-      <CreateMemberForm
-        onCreated={() => {
-          void mutate();
-        }}
-      />
+          <CreateMemberForm
+            onCreated={() => {
+              void mutate();
+            }}
+          />
+        </>
+      )}
+      {isMobile && addOpen && (
+        <BottomSheet title="Add a member" onClose={closeAdd}>
+          <CreateMemberForm
+            bare
+            onCreated={() => {
+              void mutate();
+              closeAdd();
+            }}
+          />
+        </BottomSheet>
+      )}
 
       <section
-        className="rounded-xl border border-border bg-card shadow-sm"
+        className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border/70 md:rounded-xl md:border md:border-border md:ring-0"
         aria-label="Member list"
       >
         {isLoading ? (
@@ -64,7 +85,9 @@ export default function Members() {
             <Users className="size-8 text-muted-foreground" aria-hidden />
             <p className="text-sm font-medium">No members yet</p>
             <p className="text-sm text-muted-foreground">
-              Add your first family member above.
+              {isMobile
+                ? "Tap + to add your first family member."
+                : "Add your first family member above."}
             </p>
           </div>
         ) : (
@@ -72,7 +95,7 @@ export default function Members() {
             {members.map((member) => (
               <li
                 key={member.id}
-                className="flex items-center gap-4 px-5 py-3.5"
+                className="flex items-center gap-4 px-3 py-2.5 active:bg-muted md:px-5 md:py-3.5 md:active:bg-transparent"
               >
                 <Link
                   to={`/members/${member.id}`}
@@ -93,11 +116,19 @@ export default function Members() {
                     </p>
                   </div>
                 </Link>
-                <DeleteMemberButton
-                  id={member.id}
-                  name={member.name}
-                  onDeleted={() => void mutate()}
-                />
+                {/* Phones: removing lives in the member page's menu. */}
+                {isMobile ? (
+                  <ChevronRight
+                    className="size-4 shrink-0 text-muted-foreground"
+                    aria-hidden
+                  />
+                ) : (
+                  <DeleteMemberButton
+                    id={member.id}
+                    name={member.name}
+                    onDeleted={() => void mutate()}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -107,7 +138,14 @@ export default function Members() {
   );
 }
 
-function CreateMemberForm({ onCreated }: { onCreated: () => void }) {
+function CreateMemberForm({
+  onCreated,
+  bare = false,
+}: {
+  onCreated: () => void;
+  /** Inside a sheet: no card chrome or heading, stacked full-width fields. */
+  bare?: boolean;
+}) {
   const [name, setName] = useState("");
   const [relationship, setRelationship] = useState<string>("self");
   const [birthDate, setBirthDate] = useState("");
@@ -137,14 +175,22 @@ function CreateMemberForm({ onCreated }: { onCreated: () => void }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-border bg-card p-5 shadow-sm"
+      className={
+        bare ? "" : "rounded-xl border border-border bg-card p-5 shadow-sm"
+      }
       aria-label="Add member"
     >
-      <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
-        <UserPlus className="size-4" aria-hidden />
-        Add a member
-      </h2>
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+      {!bare && (
+        <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
+          <UserPlus className="size-4" aria-hidden />
+          Add a member
+        </h2>
+      )}
+      <div
+        className={
+          bare ? "grid gap-3" : "grid gap-3 sm:grid-cols-[1fr_auto_auto]"
+        }
+      >
         <input
           required
           placeholder="Full name"
@@ -188,7 +234,10 @@ function CreateMemberForm({ onCreated }: { onCreated: () => void }) {
       <button
         type="submit"
         disabled={submitting}
-        className="mt-4 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+        className={
+          "mt-4 flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60" +
+          (bare ? " min-h-12 w-full rounded-xl text-base" : "")
+        }
       >
         {submitting && <Loader2 className="size-4 animate-spin" aria-hidden />}
         Add member

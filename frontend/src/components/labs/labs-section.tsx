@@ -1,4 +1,5 @@
 import { FlaskConical, Loader2, Plus } from "lucide-react";
+import { AddInSheet, useAddSheetDone } from "../mobile/add-in-sheet";
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { createLab } from "../../lib/api/labs";
@@ -51,12 +52,14 @@ export default function LabsSection({ memberId }: { memberId: string }) {
         Labs
       </h2>
 
-      <AddLabForm
-        memberId={memberId}
-        onCreated={() => {
-          void mutate();
-        }}
-      />
+      <AddInSheet label="Add lab result">
+        <AddLabForm
+          memberId={memberId}
+          onCreated={() => {
+            void mutate();
+          }}
+        />
+      </AddInSheet>
 
       {error && (
         <p
@@ -151,6 +154,8 @@ function AddLabForm({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const done = useAddSheetDone();
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -183,6 +188,7 @@ function AddLabForm({
       setRefValue("");
       setValueNum("");
       onCreated();
+      done();
     } catch (err) {
       setError(errorMessage(err, "Could not add lab."));
     } finally {

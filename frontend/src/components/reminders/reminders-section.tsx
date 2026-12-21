@@ -1,4 +1,5 @@
 import { AlarmClock, BellRing, Loader2, Plus, Trash2 } from "lucide-react";
+import { AddInSheet, useAddSheetDone } from "../mobile/add-in-sheet";
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import {
@@ -82,20 +83,21 @@ export default function RemindersSection({ memberId }: { memberId: string }) {
         Reminders
       </h2>
 
-      <AddReminderForm
-        memberId={memberId}
-        onCreated={() => {
-          void mutate();
-        }}
-      />
+      <AddInSheet label="Add reminder">
+        <AddReminderForm
+          memberId={memberId}
+          onCreated={() => {
+            void mutate();
+          }}
+        />
+      </AddInSheet>
 
       {error && (
         <p
           role="alert"
           className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger"
         >
-          Could not load reminders.{" "}
-          {errorMessage(error, "")}
+          Could not load reminders. {errorMessage(error, "")}
         </p>
       )}
 
@@ -187,6 +189,8 @@ function AddReminderForm({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const done = useAddSheetDone();
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -204,6 +208,7 @@ function AddReminderForm({
         repeat,
       });
       setTitle("");
+      done();
       setRemindAt(tomorrowAtNine());
       setRepeat("none");
       onCreated();

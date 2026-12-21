@@ -44,16 +44,15 @@ test.describe("Members", () => {
     await expect(page.getByText("O+", { exact: true })).toBeVisible();
   });
 
-  test("members appear in the home family strip", async ({ page }) => {
+  test("members appear in the home health overview", async ({ page }) => {
     const session = await freshSession(page, `e2e-mem-strip-${Date.now()}`);
     const memberId = await createMember(session, "Strip Person");
 
     await page.goto("/");
-    const strip = page.getByRole("navigation", { name: "Family members" });
-    await expect(strip).toBeVisible();
-    const chip = strip.getByRole("link", { name: /Strip Person/ });
-    await expect(chip).toBeVisible();
-    await chip.click();
+    const overview = page.getByRole("region", { name: "Health overview" });
+    const row = overview.getByRole("link", { name: /Strip Person/ });
+    await expect(row).toBeVisible();
+    await row.click();
     await expect(page).toHaveURL(new RegExp(`/members/${memberId}`));
   });
 

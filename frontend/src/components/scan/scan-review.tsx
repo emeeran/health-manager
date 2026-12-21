@@ -40,12 +40,16 @@ export function ScanReview({
   onChange,
   rawText,
   trackedMedicines,
+  hideRecordFields = false,
 }: {
   draft: ScanDraft;
   onChange: (draft: ScanDraft) => void;
   rawText: string;
   /** Lower-cased names of the member's active medicines. */
   trackedMedicines: Set<string>;
+  /** The record fields live in the caller's form (the new-record form):
+   * show only the banners, lab and medicine rows and the read text. */
+  hideRecordFields?: boolean;
 }) {
   const set = <K extends keyof ScanDraft>(key: K, value: ScanDraft[K]) =>
     onChange({ ...draft, [key]: value });
@@ -112,83 +116,85 @@ export function ScanReview({
         </p>
       )}
 
-      <section aria-label="Record details" className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Type">
-            <select
-              value={draft.recordType}
-              onChange={(e) =>
-                set("recordType", e.target.value as ScanDraft["recordType"])
-              }
-              className={INPUT_CLASS}
-            >
-              {RECORD_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {recordTypeMeta(type).label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Date">
-            <input
-              type="date"
-              required
-              value={draft.recordDate}
-              onChange={(e) => set("recordDate", e.target.value)}
-              className={INPUT_CLASS}
-            />
-          </Field>
-          <Field label="Doctor / Provider">
-            <input
-              value={draft.doctorName}
-              onChange={(e) => set("doctorName", e.target.value)}
-              placeholder="Not found — optional"
-              className={INPUT_CLASS}
-            />
-          </Field>
-          <Field label="Hospital / Lab">
-            <input
-              value={draft.facility}
-              onChange={(e) => set("facility", e.target.value)}
-              placeholder="Not found — optional"
-              className={INPUT_CLASS}
-            />
-          </Field>
-          <Field label="Reason / Complaints">
-            <input
-              value={draft.reason}
-              onChange={(e) => set("reason", e.target.value)}
-              placeholder="Optional"
-              className={INPUT_CLASS}
-            />
-          </Field>
-          <Field label="Diagnosis">
-            <input
-              value={draft.diagnosis}
-              onChange={(e) => set("diagnosis", e.target.value)}
-              placeholder="Optional"
-              className={INPUT_CLASS}
-            />
-          </Field>
-          <Field label="Investigations" wide>
-            <input
-              value={draft.investigations}
-              onChange={(e) => set("investigations", e.target.value)}
-              placeholder="Optional"
-              className={INPUT_CLASS}
-            />
-          </Field>
-          <Field label="Advice / Notes" wide>
-            <textarea
-              rows={2}
-              value={draft.note}
-              onChange={(e) => set("note", e.target.value)}
-              placeholder="Optional"
-              className={INPUT_CLASS}
-            />
-          </Field>
-        </div>
-      </section>
+      {!hideRecordFields && (
+        <section aria-label="Record details" className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Type">
+              <select
+                value={draft.recordType}
+                onChange={(e) =>
+                  set("recordType", e.target.value as ScanDraft["recordType"])
+                }
+                className={INPUT_CLASS}
+              >
+                {RECORD_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {recordTypeMeta(type).label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Date">
+              <input
+                type="date"
+                required
+                value={draft.recordDate}
+                onChange={(e) => set("recordDate", e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field label="Doctor / Provider">
+              <input
+                value={draft.doctorName}
+                onChange={(e) => set("doctorName", e.target.value)}
+                placeholder="Not found — optional"
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field label="Hospital / Lab">
+              <input
+                value={draft.facility}
+                onChange={(e) => set("facility", e.target.value)}
+                placeholder="Not found — optional"
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field label="Reason / Complaints">
+              <input
+                value={draft.reason}
+                onChange={(e) => set("reason", e.target.value)}
+                placeholder="Optional"
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field label="Diagnosis">
+              <input
+                value={draft.diagnosis}
+                onChange={(e) => set("diagnosis", e.target.value)}
+                placeholder="Optional"
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field label="Investigations" wide>
+              <input
+                value={draft.investigations}
+                onChange={(e) => set("investigations", e.target.value)}
+                placeholder="Optional"
+                className={INPUT_CLASS}
+              />
+            </Field>
+            <Field label="Advice / Notes" wide>
+              <textarea
+                rows={2}
+                value={draft.note}
+                onChange={(e) => set("note", e.target.value)}
+                placeholder="Optional"
+                className={INPUT_CLASS}
+              />
+            </Field>
+          </div>
+        </section>
+      )}
 
       <RowsSection
         icon={<FlaskConical className="size-4 text-primary" aria-hidden />}

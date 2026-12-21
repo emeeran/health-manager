@@ -38,9 +38,10 @@ export default function DataHygiene() {
   } = useSWR<Member[]>("/members", listMembers);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-4 md:space-y-6">
       <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+        {/* Phones: the top bar carries the title. */}
+        <h1 className="flex max-md:hidden items-center gap-2 text-2xl font-semibold tracking-tight">
           <Database className="size-6 text-primary" aria-hidden />
           Data hygiene
         </h1>

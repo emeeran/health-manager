@@ -57,7 +57,7 @@ export default function MemberEmergency() {
     <div className="mx-auto max-w-3xl space-y-6">
       <Link
         to={`/members/${memberId}`}
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground print:hidden"
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground print:hidden max-md:hidden"
       >
         <ArrowLeft className="size-4" aria-hidden />
         Back to member

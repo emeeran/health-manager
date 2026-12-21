@@ -230,7 +230,7 @@ function BackLink({ to }: { to: string }) {
   return (
     <Link
       to={to}
-      className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+      className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground max-md:hidden"
     >
       <ArrowLeft className="size-4" aria-hidden />
       Conditions

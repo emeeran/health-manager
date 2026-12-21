@@ -11,7 +11,8 @@ import {
 import { ActivityFeed } from "../components/home/activity-feed";
 import { ScanRecordModal } from "../components/scan/scan-record-modal";
 import { useFileDrop } from "../hooks/use-file-drop";
-import { RefillReminders } from "../components/home/refill-reminders";
+import { useIsMobile } from "../hooks/use-is-mobile";
+import { MobileHome } from "../components/mobile/mobile-home";
 import { TodayCard } from "../components/home/today-card";
 import { UpcomingAppointments } from "../components/home/upcoming-appointments";
 import { getDashboardSummary } from "../lib/api/dashboard";
@@ -29,6 +30,7 @@ function greeting(): string {
 
 export default function Home() {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   // Scan from Home: the dialog asks whose record it is.
   const [scan, setScan] = useState<{ files: File[] } | null>(null);
   const { data: members } = useSWR<Member[]>("/members", listMembers);
@@ -75,39 +77,46 @@ export default function Home() {
   const firstMemberId = activeMembers[0]?.id ?? "";
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
-      <header className="space-y-0.5">
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          {greeting()}, {householdName}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {activeMembers.length} member
-          {activeMembers.length !== 1 ? "s" : ""}
-          {summary?.record_activity?.total_last_30_days != null &&
-            ` · ${summary.record_activity.total_last_30_days} records in last 30 days`}
-        </p>
-      </header>
+    <div className="mx-auto max-w-5xl space-y-4">
+      {isMobile ? (
+        <MobileHome
+          summary={summary ?? {}}
+          members={activeMembers}
+          onScan={() => setScan({ files: [] })}
+        />
+      ) : (
+        <>
+          <header>
+            <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">
+              {greeting()}, {householdName}
+            </h1>
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              {activeMembers.length} member
+              {activeMembers.length !== 1 ? "s" : ""}
+              {summary?.record_activity?.total_last_30_days != null &&
+                ` · ${summary.record_activity.total_last_30_days} records this month`}
+            </p>
+          </header>
 
-      <HealthOverview scores={scores} members={activeMembers} />
+          <HealthOverview scores={scores} members={activeMembers} />
 
-      <QuickActions
-        firstMemberId={firstMemberId}
-        onScan={() => setScan({ files: [] })}
-      />
+          <QuickActions
+            firstMemberId={firstMemberId}
+            onScan={() => setScan({ files: [] })}
+          />
 
-      <AlertStrip alerts={alerts} />
+          <AlertStrip alerts={alerts} />
 
-      <TodayCard />
+          <TodayCard />
 
-      <RefillReminders
-        reminders={summary?.medication_summary?.refill_reminders ?? []}
-      />
+          <UpcomingAppointments />
 
-      <UpcomingAppointments />
+          {/* The overview rows already link to each member. */}
+          {scores.length === 0 && <FamilyStrip members={activeMembers} />}
 
-      <FamilyStrip members={activeMembers} />
-
-      <ActivityFeed summary={summary ?? {}} />
+          <ActivityFeed summary={summary ?? {}} />
+        </>
+      )}
 
       {scan && (
         <ScanRecordModal
