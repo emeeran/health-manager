@@ -4,8 +4,8 @@ import {
   CheckCircle2,
   FileText,
   Loader2,
-  Paperclip,
   ScanLine,
+  Upload,
   X,
 } from "lucide-react";
 import useSWR, { mutate as globalMutate } from "swr";
@@ -17,6 +17,7 @@ import { getScanAiSettings } from "../../lib/api/scan-ai";
 import { recordTypeMeta } from "../../lib/record-types";
 import { extractRecord } from "../../lib/scan/extract";
 import { SCAN_ACCEPT, ScanAbortedError } from "../../lib/scan/ocr";
+import { photosToPdf } from "../../lib/scan/pdf";
 import {
   draftFromExtraction,
   saveScannedRecord,
@@ -45,11 +46,12 @@ type ScanState =
 const FILLED_CLASS = "ring-2 ring-primary/35";
 
 /**
- * Single-page new-record form. The document field sits beside Type: a photo
- * or PDF chosen there is read on this device (OCR, or the household's AI
- * when enabled), the fields the user has not typed in are filled from it,
- * and labs / medicines found are listed to tick. Nothing is saved until
- * "Approve & save"; without a scan it is the plain "Create record" form.
+ * Single-page new-record form. The document field sits beside Type: Scan
+ * takes camera photos (one per page, kept as one PDF), Upload picks photos
+ * or PDFs. Both are read on this device (OCR, or the household's AI when
+ * enabled), the fields the user has not typed in are filled from them, and
+ * labs / medicines found are listed to tick. Nothing is saved until
+ * "Approve & save"; without a document it is the plain "Create record" form.
  */
 export default function RecordWizard({
   memberId,
@@ -74,7 +76,10 @@ export default function RecordWizard({
     list: string[];
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Camera pages (attached as one PDF) and uploaded files (attached as is).
+  const [scanPages, setScanPages] = useState<File[]>([]);
   const [files, setFiles] = useState<File[]>([]);
+  const documentCount = (scanPages.length ? 1 : 0) + files.length;
   const [scanState, setScanState] = useState<ScanState>({ status: "idle" });
   const [scanError, setScanError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -153,20 +158,25 @@ export default function RecordWizard({
     }
   }
 
-  function addFiles(list: FileList | null) {
-    const next = [...files, ...Array.from(list ?? [])];
-    setFiles(next);
-    void read(next);
-  }
-
-  function removeFile(index: number) {
-    const next = files.filter((_, i) => i !== index);
-    setFiles(next);
-    if (next.length === 0) {
+  /** Re-read every page after a change: the extraction covers them all. */
+  function setDocuments(nextPages: File[], nextFiles: File[]) {
+    setScanPages(nextPages);
+    setFiles(nextFiles);
+    if (nextPages.length + nextFiles.length === 0) {
       setForm((prev) => ({ ...prev, filled: new Set() }));
       setScanError(null);
     }
-    void read(next);
+    void read([...nextPages, ...nextFiles]);
+  }
+
+  /** What gets attached: the camera pages as one PDF, then the uploads. */
+  async function documentsToAttach(): Promise<File[]> {
+    if (scanPages.length === 0) return files;
+    const scan = await photosToPdf(
+      scanPages,
+      `Scan ${draft.recordDate || todayIso()}.pdf`,
+    );
+    return [scan, ...files];
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -180,12 +190,13 @@ export default function RecordWizard({
     setSubmitError(null);
     setSubmitting(true);
     try {
+      const attachments = await documentsToAttach();
       if (scanState.status === "done") {
         // Approved scan: record + document + ticked labs and medicines.
         const outcome = await saveScannedRecord(
           memberId,
           scanDraftFromForm(draft, scanState.scan),
-          files,
+          attachments,
           providers,
         );
         await Promise.all([
@@ -201,7 +212,7 @@ export default function RecordWizard({
           setWarnings({ record: outcome.record, list: outcome.warnings });
           return;
         }
-        onCreated(outcome.record, files.length);
+        onCreated(outcome.record, attachments.length);
         return;
       }
       const record = await createRecord(
@@ -211,15 +222,15 @@ export default function RecordWizard({
       // Best-effort: prescriptions/lab reports attached at creation time. A
       // failure never loses the record — the detail page can re-upload.
       try {
-        if (files.length > 0) {
-          await uploadAttachments(memberId, record.id, files);
+        if (attachments.length > 0) {
+          await uploadAttachments(memberId, record.id, attachments);
         }
       } catch {
         setSubmitError(
           "Record created, but the attachment upload failed — attach the files from the record page.",
         );
       }
-      onCreated(record, files.length);
+      onCreated(record, attachments.length);
     } catch (err) {
       setSubmitError(errorMessage(err, "Could not create record."));
     } finally {
@@ -242,7 +253,7 @@ export default function RecordWizard({
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => onCreated(warnings.record, files.length)}
+            onClick={() => onCreated(warnings.record, documentCount)}
             className="min-h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground"
           >
             Open record
@@ -288,9 +299,9 @@ export default function RecordWizard({
           </select>
         </label>
 
-        {/* Document: scanned to fill the form, then attached. */}
+        {/* Document: read to fill the form, then attached. */}
         <div className="space-y-1.5 text-sm font-medium">
-          <span id="wizard-document-label">Scan or attach document</span>
+          <span id="wizard-document-label">Scan or upload document</span>
           <input
             ref={fileInputRef}
             id="wizard-attachments"
@@ -301,7 +312,10 @@ export default function RecordWizard({
             className="sr-only"
             aria-labelledby="wizard-document-label"
             onChange={(e) => {
-              addFiles(e.target.files);
+              setDocuments(scanPages, [
+                ...files,
+                ...Array.from(e.target.files ?? []),
+              ]);
               e.target.value = "";
             }}
           />
@@ -314,7 +328,10 @@ export default function RecordWizard({
             tabIndex={-1}
             aria-hidden
             onChange={(e) => {
-              addFiles(e.target.files);
+              setDocuments(
+                [...scanPages, ...Array.from(e.target.files ?? [])],
+                files,
+              );
               e.target.value = "";
             }}
           />
@@ -326,7 +343,7 @@ export default function RecordWizard({
               className="flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 font-medium text-primary transition-colors hover:bg-primary/15 disabled:opacity-60 md:hidden"
             >
               <Camera className="size-4" aria-hidden />
-              Take photo
+              {scanPages.length > 0 ? "Scan next page" : "Scan"}
             </button>
             <button
               type="button"
@@ -334,16 +351,37 @@ export default function RecordWizard({
               disabled={reading}
               className="flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-border px-3 font-medium transition-colors hover:bg-muted disabled:opacity-60"
             >
-              <Paperclip className="size-4" aria-hidden />
-              {files.length > 0 ? "Add page" : "Photo or PDF"}
+              <Upload className="size-4" aria-hidden />
+              Upload
             </button>
           </div>
         </div>
 
-        {(files.length > 0 || scanError) && (
+        {(documentCount > 0 || scanError) && (
           <div className="space-y-2 sm:col-span-2">
-            {files.length > 0 && (
+            {documentCount > 0 && (
               <ul aria-label="Documents" className="flex flex-wrap gap-1.5">
+                {scanPages.length > 0 && (
+                  <li className="flex max-w-full items-center gap-1.5 rounded-full border border-primary/40 bg-primary/5 py-0.5 pl-2.5 pr-0.5 text-xs">
+                    <ScanLine
+                      className="size-3.5 shrink-0 text-primary"
+                      aria-hidden
+                    />
+                    <span className="truncate">
+                      Scan · {scanPages.length} page
+                      {scanPages.length > 1 ? "s" : ""} (PDF)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDocuments([], files)}
+                      disabled={reading}
+                      aria-label="Remove scan"
+                      className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="size-3.5" aria-hidden />
+                    </button>
+                  </li>
+                )}
                 {files.map((file, i) => (
                   <li
                     key={`${file.name}-${i}`}
@@ -356,7 +394,12 @@ export default function RecordWizard({
                     <span className="truncate">{file.name}</span>
                     <button
                       type="button"
-                      onClick={() => removeFile(i)}
+                      onClick={() =>
+                        setDocuments(
+                          scanPages,
+                          files.filter((_, j) => j !== i),
+                        )
+                      }
                       disabled={reading}
                       aria-label={`Remove ${file.name}`}
                       className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
