@@ -28,7 +28,7 @@ test("upload an attachment to a new record", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Visit to Doctor" }),
   ).toBeVisible();
-  await page.getByLabel("Choose files").setInputFiles(FIXTURE_PATH);
+  await page.getByLabel("Upload", { exact: true }).setInputFiles(FIXTURE_PATH);
 
   const attachmentRow = page.getByRole("button", {
     name: /test-medical\.png/,
