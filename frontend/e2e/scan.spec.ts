@@ -147,7 +147,7 @@ test("new record form: a photo beside Type fills the form; saved on approval", a
     .getByRole("form", { name: "New record form" });
   // Typed before scanning: the scan must not overwrite it.
   await form.getByLabel("Reason").fill("Typed reason");
-  await form.getByLabel("Scan or attach document").setInputFiles({
+  await form.getByLabel("Scan or upload document").setInputFiles({
     name: "prescription.png",
     mimeType: "image/png",
     buffer: png,

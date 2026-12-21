@@ -17,6 +17,7 @@ import { listMembers } from "../../lib/api/members";
 import { listProviders } from "../../lib/api/providers";
 import { extractRecord } from "../../lib/scan/extract";
 import { SCAN_ACCEPT, ScanAbortedError } from "../../lib/scan/ocr";
+import { photosToPdf } from "../../lib/scan/pdf";
 import {
   draftFromExtraction,
   saveScannedRecord,
@@ -76,6 +77,8 @@ export function ScanRecordModal({
   );
   const abortRef = useRef<AbortController | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
+  // Camera pages are attached as one PDF; picked files as they are.
+  const cameraFiles = useRef(new WeakSet<File>());
   const pickerRef = useRef<HTMLInputElement>(null);
 
   const { data: members = [] } = useSWR<Member[]>(
@@ -165,8 +168,9 @@ export function ScanRecordModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function addFiles(list: FileList | null) {
+  function addFiles(list: FileList | null, fromCamera = false) {
     const added = Array.from(list ?? []);
+    if (fromCamera) added.forEach((f) => cameraFiles.current.add(f));
     const ok = added.filter(isScannable);
     if (ok.length < added.length) {
       setError("Only photos (JPEG, PNG, WebP) and PDFs can be scanned.");
@@ -188,10 +192,17 @@ export function ScanRecordModal({
     setError(null);
     setPhase({ step: "saving", draft, rawText });
     try {
+      const pages = files.filter((f) => cameraFiles.current.has(f));
+      const attachments = pages.length
+        ? [
+            await photosToPdf(pages, `Scan ${draft.recordDate}.pdf`),
+            ...files.filter((f) => !cameraFiles.current.has(f)),
+          ]
+        : files;
       const outcome = await saveScannedRecord(
         memberId,
         draft,
-        files,
+        attachments,
         providers,
       );
       // Refresh everything the new rows show up in.
@@ -291,7 +302,7 @@ export function ScanRecordModal({
                 tabIndex={-1}
                 aria-hidden
                 onChange={(e) => {
-                  addFiles(e.target.files);
+                  addFiles(e.target.files, true);
                   e.target.value = "";
                 }}
               />
@@ -316,7 +327,7 @@ export function ScanRecordModal({
                   className="flex min-h-14 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                 >
                   <Camera className="size-5" aria-hidden />
-                  {files.length ? "Add another page" : "Take photo"}
+                  {files.length ? "Scan next page" : "Scan"}
                 </button>
                 <button
                   type="button"
@@ -324,7 +335,7 @@ export function ScanRecordModal({
                   className="flex min-h-14 items-center justify-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold transition-colors hover:bg-muted"
                 >
                   <FolderOpen className="size-5" aria-hidden />
-                  Choose photo or PDF
+                  Upload photo or PDF
                 </button>
               </div>
               <p className="hidden text-center text-xs text-muted-foreground md:block">
@@ -378,7 +389,7 @@ export function ScanRecordModal({
                         className="flex h-32 w-24 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-xs text-muted-foreground transition-colors hover:bg-muted"
                       >
                         <Plus className="size-5" aria-hidden />
-                        Add page
+                        Scan page
                       </button>
                     </li>
                   </ul>
