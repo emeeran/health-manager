@@ -3,7 +3,7 @@
 See app/services/scan_ai.py. Off until a household admin turns it on.
 """
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -36,7 +36,11 @@ class ModelsRequest(BaseModel):
 
 
 class ExtractRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=scan_ai.MAX_TEXT)
+    # Empty text is fine with page images (handwriting OCR often reads nothing).
+    text: str = Field(default="", max_length=scan_ai.MAX_TEXT)
+    images: list[Annotated[str, Field(max_length=scan_ai.MAX_IMAGE_B64)]] = Field(
+        default_factory=list, max_length=scan_ai.MAX_IMAGES
+    )
 
 
 def _bad_url(url: str) -> None:
@@ -124,8 +128,13 @@ async def extract(
     config = scan_ai.read_config(household.settings_json)
     if not config["enabled"] or not config["model"]:
         raise HTTPException(status.HTTP_409_CONFLICT, "AI reading is turned off")
+    if not body.text.strip() and not body.images:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Send the document text or page images")
+    image_error = scan_ai.image_error(body.images)
+    if image_error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, image_error)
     try:
-        record = await scan_ai.extract(config, body.text)
+        record = await scan_ai.extract(config, body.text, body.images)
     except scan_ai.ScanAiError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
     return {"provider": config["provider"], "model": config["model"], "record": record}

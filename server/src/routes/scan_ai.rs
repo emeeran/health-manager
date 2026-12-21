@@ -23,13 +23,17 @@ use crate::SharedState;
 use crate::auth::{User, household_membership};
 use crate::error::{ApiError, ApiResult};
 use crate::pyjson;
-use crate::validate::{Fields, JsonBody, Str, boolean, enumv, string};
+use crate::validate::{Fields, JsonBody, Str, boolean, enumv, list, string};
 
 const SETTINGS_KEY: &str = "scan_ai";
 const PROVIDERS: &[&str] = &["ollama", "openai", "anthropic"];
 const KINDS: &[&str] = &["lab_report", "prescription", "visit_note"];
 const SLOTS: &[&str] = &["morning", "breakfast", "noon", "evening", "dinner", "bedtime"];
 const MAX_TEXT: usize = 60_000;
+/// Page photos for handwriting: JPEG, base64, at most this many and this long
+/// each (~3 MB of image; the device sends ~1600px pages well under it).
+const MAX_IMAGES: usize = 6;
+const MAX_IMAGE_B64: usize = 4_000_000;
 const MAX_ROWS: usize = 100;
 const MAX_FIELD: usize = 2_000;
 const LIST_TIMEOUT: Duration = Duration::from_secs(15);
@@ -250,16 +254,25 @@ async fn list_models_route(
 
 async fn extract_route(State(state): State<SharedState>, user: User, JsonBody(body): JsonBody) -> ApiResult<Json<Value>> {
     let mut f = Fields::new(&body);
-    let text = f.req("text", string(Str::range(1, MAX_TEXT)));
+    // Empty text is fine with page images (handwriting OCR often reads nothing).
+    let text = f.dflt("text", string(Str::max(MAX_TEXT)));
+    let images = f.dflt("images", list(None, Some(MAX_IMAGES), string(Str::max(MAX_IMAGE_B64))));
     f.finish()?;
-    let text = text.expect("validated");
+    let text = text.unwrap_or_default();
+    let images = images.unwrap_or_default();
     let hh = household_membership(&state, &user).await?;
     let config = read_config(&household_settings(&state, &hh.id).await?);
     if !config.enabled || config.model.is_empty() {
         return Err(ApiError::conflict("AI reading is turned off"));
     }
+    if text.trim().is_empty() && images.is_empty() {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Send the document text or page images"));
+    }
+    if let Some(msg) = image_error(&images) {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, msg));
+    }
     let api_key = state.cipher.decrypt_opt(config.api_key.clone());
-    match extract(&config, api_key.as_deref(), &text).await {
+    match extract(&config, api_key.as_deref(), &text, &images).await {
         Ok(record) => Ok(Json(json!({ "provider": config.provider, "model": config.model, "record": record }))),
         Err(ScanAiError(msg)) => Err(ApiError::new(StatusCode::BAD_GATEWAY, msg)),
     }
@@ -298,6 +311,27 @@ fn user_prompt(text: &str) -> String {
 doctor_name, facility, reason, diagnosis, investigations, advice, labs, \
 medicines.\n\nDocument text:\n<document>\n{text}\n</document>"
     )
+}
+
+const IMAGES_NOTE: &str = "The document's pages are attached as images, in order. They are the source \
+of truth: the OCR text above may be garbled or empty, above all for \
+handwriting. Read handwritten parts carefully and transcribe them; when a \
+word cannot be read, leave it out rather than guess. Write every field in \
+English, translating anything written in another language.";
+
+fn user_prompt_with_images(text: &str) -> String {
+    format!("{}\n\n{IMAGES_NOTE}", user_prompt(text))
+}
+
+/// Pages must be base64 JPEGs ("/9j/" is the JPEG magic, base64'd).
+fn image_error(images: &[String]) -> Option<&'static str> {
+    let is_b64 = |s: &str| {
+        let body = s.trim_end_matches('=');
+        s.len() - body.len() <= 2
+            && !body.is_empty()
+            && body.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+    };
+    images.iter().any(|i| !i.starts_with("/9j/") || !is_b64(i)).then_some("Page images must be base64 JPEG")
 }
 
 fn response_schema() -> Value {
@@ -541,12 +575,26 @@ async fn list_models(provider: &str, base_url: &str, api_key: Option<&str>) -> R
     Ok(ids.into_iter().collect())
 }
 
-async fn openai_extract(config: &Config, api_key: Option<&str>, text: &str) -> Result<String, ScanAiError> {
+async fn openai_extract(
+    config: &Config,
+    api_key: Option<&str>,
+    text: &str,
+    images: &[String],
+) -> Result<String, ScanAiError> {
+    let content = if images.is_empty() {
+        json!(user_prompt(text))
+    } else {
+        let mut parts = vec![json!({"type": "text", "text": user_prompt_with_images(text)})];
+        parts.extend(images.iter().map(|image| {
+            json!({"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{image}")}})
+        }));
+        Value::Array(parts)
+    };
     let mut body = json!({
         "model": config.model,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt(text)},
+            {"role": "user", "content": content},
         ],
         "response_format": {"type": "json_object"},
         "stream": false,
@@ -583,15 +631,32 @@ async fn openai_extract(config: &Config, api_key: Option<&str>, text: &str) -> R
     }
 }
 
-async fn anthropic_extract(config: &Config, api_key: Option<&str>, text: &str) -> Result<String, ScanAiError> {
+async fn anthropic_extract(
+    config: &Config,
+    api_key: Option<&str>,
+    text: &str,
+    images: &[String],
+) -> Result<String, ScanAiError> {
     use anthropic::types::beta::messages as beta;
 
     let client = anthropic_client(&config.base_url, api_key, EXTRACT_TIMEOUT)?;
-    let mut params = beta::MessageCreateParams::new(
-        config.model.as_str(),
-        [beta::BetaMessageParam::user(user_prompt(text))],
-        16000,
-    )
+    let message = if images.is_empty() {
+        beta::BetaMessageParam::user(user_prompt(text))
+    } else {
+        let mut blocks: Vec<beta::BetaContentBlockParam> = images
+            .iter()
+            .map(|image| {
+                let source = beta::BetaBase64ImageSource::builder()
+                    .data(image.as_str())
+                    .media_type(beta::BetaBase64ImageSourceMediaType::Jpeg)
+                    .build();
+                beta::BetaImageBlockParam::new(source).into()
+            })
+            .collect();
+        blocks.push(user_prompt_with_images(text).into());
+        beta::BetaMessageParam::user(blocks)
+    };
+    let mut params = beta::MessageCreateParams::new(config.model.as_str(), [message], 16000)
     .system(SYSTEM_PROMPT)
     .output_config(beta::BetaOutputConfig::new().format(beta::BetaJsonOutputFormat::new(response_schema())));
     if FALLBACK_MODELS.contains(&config.model.as_str()) {
@@ -620,11 +685,11 @@ async fn anthropic_extract(config: &Config, api_key: Option<&str>, text: &str) -
     Ok(out)
 }
 
-async fn extract(config: &Config, api_key: Option<&str>, text: &str) -> Result<Value, ScanAiError> {
+async fn extract(config: &Config, api_key: Option<&str>, text: &str, images: &[String]) -> Result<Value, ScanAiError> {
     let answer = if config.provider == "anthropic" {
-        anthropic_extract(config, api_key, text).await?
+        anthropic_extract(config, api_key, text, images).await?
     } else {
-        openai_extract(config, api_key, text).await?
+        openai_extract(config, api_key, text, images).await?
     };
     normalize(&parse_json_answer(&answer)?)
 }
@@ -642,6 +707,15 @@ mod tests {
         assert!(validate_base_url("http://169.254.169.254/").is_some());
         assert!(validate_base_url("http://[::ffff:169.254.1.1]/").is_some());
         assert!(validate_base_url("http://METADATA.google.internal./").is_some());
+    }
+
+    #[test]
+    fn page_images() {
+        assert_eq!(image_error(&["/9j/4AAQSkZJRg==".into()]), None);
+        assert!(image_error(&["iVBORw0KGgo=".into()]).is_some());
+        assert!(image_error(&["/9j/4AA QSk".into()]).is_some());
+        assert!(image_error(&["/9j/4A===".into()]).is_some());
+        assert!(user_prompt_with_images("Rx").contains("handwritten"));
     }
 
     #[test]

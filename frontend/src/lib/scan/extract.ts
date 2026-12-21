@@ -22,16 +22,22 @@ export async function extractRecord(
   } = {},
 ): Promise<ExtractedRecord> {
   const { useAi, ...readOptions } = options;
-  const read = await readDocuments(files, readOptions);
+  // With AI on, OCR'd pages also go to the model as images: OCR cannot read
+  // handwriting, a vision model can.
+  const read = await readDocuments(files, {
+    ...readOptions,
+    collectImages: !!useAi,
+  });
   const meta = {
     engine: read.engine,
     ...(read.confidence !== undefined ? { confidence: read.confidence } : {}),
   };
-  if (useAi && read.text.trim()) {
+  if (useAi && (read.text.trim() || read.images.length > 0)) {
     options.onProgress?.({ label: "Asking AI to read the text…", progress: 1 });
     try {
       const ai = await extractWithAi(
         read.text.slice(0, 60_000),
+        read.images,
         options.signal,
       );
       return recordFromAi(ai, read.text, meta);

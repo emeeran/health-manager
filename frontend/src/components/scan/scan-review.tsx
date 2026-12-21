@@ -113,6 +113,8 @@ export function ScanReview({
           {nothingFound
             ? "Little could be read from this document. Fill in what you need, or retake the photo in better light, flat and straight-on."
             : `The text was hard to read (${draft.confidence}% confidence). Check every field before saving.`}
+          {!draft.ai &&
+            " Handwriting can only be read with AI reading, which a household admin can turn on in Settings."}
         </p>
       )}
 
