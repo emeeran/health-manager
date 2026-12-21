@@ -3,7 +3,6 @@ import {
   CalendarClock,
   ChevronRight,
   FileText,
-  ScanLine,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -326,32 +325,19 @@ function greeting(): string {
 export function MobileHome({
   summary,
   members,
-  onScan,
 }: {
   summary: DashboardSummary;
   members: Member[];
-  onScan: () => void;
 }) {
   return (
     <div className="space-y-5">
-      <header className="flex items-end justify-between gap-3 px-1 pt-1">
+      <header className="px-1 pt-1">
         <div className="min-w-0">
           <p className="text-sm text-muted-foreground">{greeting()}</p>
           <h1 className="truncate text-2xl font-semibold tracking-tight">
             {summary.household_name || "My family"}
           </h1>
         </div>
-        {members.length > 0 && (
-          <button
-            type="button"
-            onClick={onScan}
-            aria-label="Scan record"
-            className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-primary/10 px-4 text-sm font-medium text-primary active:bg-primary/20"
-          >
-            <ScanLine className="size-4" aria-hidden />
-            Scan
-          </button>
-        )}
       </header>
 
       <AlertStrip alerts={summary.alerts ?? []} />
