@@ -123,7 +123,7 @@ export function RecordAttachments({
           ) : (
             <UploadCloud className="size-4" aria-hidden />
           )}
-          {uploading ? "Uploading…" : "Choose files"}
+          {uploading ? "Uploading…" : "Upload"}
         </label>
         <p className="mt-2 text-xs text-muted-foreground">
           PDF, JPEG, PNG or WebP · up to 25 MB each · or drag files here
