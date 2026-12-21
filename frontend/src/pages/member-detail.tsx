@@ -202,7 +202,6 @@ export default function MemberDetail() {
         <MobileMemberHero
           member={member}
           menuItems={menuItems}
-          onScan={() => setScan({ files: [] })}
           onNewRecord={() => setFormOpen(true)}
         />
       ) : (
@@ -367,12 +366,10 @@ export default function MemberDetail() {
 function MobileMemberHero({
   member,
   menuItems,
-  onScan,
   onNewRecord,
 }: {
   member?: Member;
   menuItems: OverflowItem[];
-  onScan: () => void;
   onNewRecord: () => void;
 }) {
   const age = ageFrom(member?.birth_date ?? null);
@@ -398,26 +395,15 @@ function MobileMemberHero({
         </div>
         <OverflowMenu items={menuItems} />
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={onScan}
-          aria-label="Scan record"
-          className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary/10 text-sm font-medium text-primary active:bg-primary/20"
-        >
-          <ScanLine className="size-4" aria-hidden />
-          Scan
-        </button>
-        <button
-          type="button"
-          onClick={onNewRecord}
-          aria-label="New record"
-          className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-medium text-primary-foreground active:opacity-90"
-        >
-          <CalendarPlus className="size-4" aria-hidden />
-          New record
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={onNewRecord}
+        aria-label="New record"
+        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-medium text-primary-foreground active:opacity-90"
+      >
+        <CalendarPlus className="size-4" aria-hidden />
+        New record
+      </button>
     </div>
   );
 }

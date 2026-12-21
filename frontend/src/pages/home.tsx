@@ -82,7 +82,6 @@ export default function Home() {
         <MobileHome
           summary={summary ?? {}}
           members={activeMembers}
-          onScan={() => setScan({ files: [] })}
         />
       ) : (
         <>
