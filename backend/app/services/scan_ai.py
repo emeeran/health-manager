@@ -272,14 +272,14 @@ def _text(value: Any) -> str | None:
 
 
 def _date(value: Any) -> str | None:
-    value = _text(value)
-    if not value or not _DATE.match(value):
+    text = _text(value)
+    if not text or not _DATE.match(text):
         return None
     try:
-        dt.date.fromisoformat(value)
+        dt.date.fromisoformat(text)
     except ValueError:
         return None
-    return value
+    return text
 
 
 def _flag(value: Any) -> str | None:
@@ -307,7 +307,8 @@ def normalize(data: Any) -> dict:
         raise ScanAiError("The model's answer was not a JSON object")
     kind = data.get("kind")
     labs = []
-    for row in data.get("labs") if isinstance(data.get("labs"), list) else []:
+    raw_labs = data.get("labs")
+    for row in raw_labs if isinstance(raw_labs, list) else []:
         if not isinstance(row, dict):
             continue
         name, result = _text(row.get("test_name")), _text(row.get("result"))
