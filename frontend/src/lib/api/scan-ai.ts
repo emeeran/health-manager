@@ -98,13 +98,15 @@ export function listScanAiModels(body: {
 /** Local models on a CPU can take minutes. */
 const EXTRACT_TIMEOUT_MS = 200_000;
 
+/** `images`: base64 JPEG pages, so the model can read handwriting. */
 export function extractWithAi(
   text: string,
+  images: string[],
   signal?: AbortSignal,
 ): Promise<AiExtraction> {
   return apiRequest<AiExtraction>("/scan-ai/extract", {
     method: "POST",
-    body: { text },
+    body: images.length ? { text, images } : { text },
     timeoutMs: EXTRACT_TIMEOUT_MS,
     ...(signal ? { signal } : {}),
   });

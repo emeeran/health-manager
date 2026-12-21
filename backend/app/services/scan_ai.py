@@ -36,6 +36,10 @@ DEFAULT_BASE_URLS = {
 KINDS = ("lab_report", "prescription", "visit_note")
 SLOTS = ("morning", "breakfast", "noon", "evening", "dinner", "bedtime")
 MAX_TEXT = 60_000
+# Page photos for handwriting: JPEG, base64, at most this many and this long
+# each (~3 MB of image; the device sends ~1600px pages well under it).
+MAX_IMAGES = 6
+MAX_IMAGE_B64 = 4_000_000
 MAX_ROWS = 100
 MAX_FIELD = 2_000
 LIST_TIMEOUT = 15.0
@@ -255,6 +259,30 @@ def user_prompt(text: str) -> str:
     )
 
 
+IMAGES_NOTE = (
+    "The document's pages are attached as images, in order. They are the source "
+    "of truth: the OCR text above may be garbled or empty, above all for "
+    "handwriting. Read handwritten parts carefully and transcribe them; when a "
+    "word cannot be read, leave it out rather than guess. Write every field in "
+    "English, translating anything written in another language."
+)
+
+
+def user_prompt_with_images(text: str) -> str:
+    return user_prompt(text) + "\n\n" + IMAGES_NOTE
+
+
+_B64 = re.compile(r"[A-Za-z0-9+/]+={0,2}")
+
+
+def image_error(images: list[str]) -> str | None:
+    """Pages must be base64 JPEGs ("/9j/" is the JPEG magic, base64'd)."""
+    for image in images:
+        if not image.startswith("/9j/") or not _B64.fullmatch(image):
+            return "Page images must be base64 JPEG"
+    return None
+
+
 # ── normalisation (identical in the Rust port) ──────────────────────────
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -449,12 +477,18 @@ async def list_models(provider: str, base_url: str, api_key: str | None) -> list
     return sorted({r["id"] for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)})
 
 
-async def _openai_extract(config: dict, api_key: str | None, text: str) -> str:
+async def _openai_extract(config: dict, api_key: str | None, text: str, images: list[str]) -> str:
+    content: Any = user_prompt(text)
+    if images:
+        content = [{"type": "text", "text": user_prompt_with_images(text)}] + [
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + image}}
+            for image in images
+        ]
     body: dict[str, Any] = {
         "model": config["model"],
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt(text)},
+            {"role": "user", "content": content},
         ],
         "response_format": {"type": "json_object"},
         "stream": False,
@@ -486,13 +520,24 @@ async def _openai_extract(config: dict, api_key: str | None, text: str) -> str:
     return content
 
 
-async def _anthropic_extract(config: dict, api_key: str | None, text: str) -> str:
+async def _anthropic_extract(
+    config: dict, api_key: str | None, text: str, images: list[str]
+) -> str:
     client = _anthropic_client(config["base_url"], api_key, EXTRACT_TIMEOUT)
+    content: Any = user_prompt(text)
+    if images:
+        content = [
+            {
+                "type": "image",
+                "source": {"type": "base64", "media_type": "image/jpeg", "data": image},
+            }
+            for image in images
+        ] + [{"type": "text", "text": user_prompt_with_images(text)}]
     params: dict[str, Any] = {
         "model": config["model"],
         "max_tokens": 16000,
         "system": SYSTEM_PROMPT,
-        "messages": [{"role": "user", "content": user_prompt(text)}],
+        "messages": [{"role": "user", "content": content}],
         "output_config": {"format": {"type": "json_schema", "schema": RESPONSE_SCHEMA}},
     }
     try:
@@ -520,10 +565,10 @@ async def _anthropic_extract(config: dict, api_key: str | None, text: str) -> st
     return "".join(texts)
 
 
-async def extract(config: dict, text: str) -> dict:
+async def extract(config: dict, text: str, images: list[str] | None = None) -> dict:
     api_key = decrypt_key(config["api_key"])
     if config["provider"] == "anthropic":
-        answer = await _anthropic_extract(config, api_key, text)
+        answer = await _anthropic_extract(config, api_key, text, images or [])
     else:
-        answer = await _openai_extract(config, api_key, text)
+        answer = await _openai_extract(config, api_key, text, images or [])
     return normalize(parse_json_answer(answer))

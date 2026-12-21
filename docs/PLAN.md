@@ -45,7 +45,9 @@ condition page (`/members/{id}/conditions/{cid}/overview`,
 `condition_episodes.tracked_labs`); record scanning (on-device OCR +
 rule parsing in `frontend/src/lib/scan/`) with an optional, off-by-default AI
 step (`/scan-ai/settings|models|extract`; Ollama, OpenAI-compatible or
-Anthropic; config + encrypted key in `households.settings_json["scan_ai"]`).
+Anthropic; config + encrypted key in `households.settings_json["scan_ai"]`;
+`/extract` takes `{text, images?}`, images = up to 6 base64 JPEG pages so a
+vision model can read handwriting).
 Removed: other AI (extraction, chat, RAG, reports, audit, crawlers),
 cross-member search (plaintext `search_mirror` + FTS5 index; migration `fe5f6a7b8c9d`),
 2FA, share links, web push, Redis rate limiting, security audit log,

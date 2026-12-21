@@ -423,3 +423,67 @@ async def test_extract_bad_answer(auth_client, stub):
     resp = await auth_client.post("/api/v1/scan-ai/extract", json={"text": "x"})
     assert resp.status_code == 502
     assert resp.json()["detail"] == "The provider returned HTTP 500"
+
+
+# A tiny base64 JPEG-looking payload: the backend checks only the shape.
+PAGE = "/9j/4AAQSkZJRgABAQAAAQABAAD" + "A" * 40
+
+
+@pytest.mark.asyncio
+async def test_extract_page_images_openai_compatible(auth_client, stub):
+    await auth_client.put(
+        "/api/v1/scan-ai/settings",
+        json=_settings(enabled=True, base_url=f"{stub}/oai/v1", model="llava"),
+    )
+    # Handwriting: OCR found nothing, the pages carry the record.
+    resp = await auth_client.post(
+        "/api/v1/scan-ai/extract", json={"text": "", "images": [PAGE, PAGE]}
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["record"] == EXPECTED
+    content = _Stub.requests[-1]["body"]["messages"][1]["content"]
+    assert content[0]["type"] == "text"
+    assert "handwritten" in content[0]["text"]
+    assert "English" in content[0]["text"]
+    assert [c["image_url"]["url"] for c in content[1:]] == ["data:image/jpeg;base64," + PAGE] * 2
+
+
+@pytest.mark.asyncio
+async def test_extract_page_images_anthropic(auth_client, stub):
+    await auth_client.put(
+        "/api/v1/scan-ai/settings",
+        json=_settings(
+            enabled=True,
+            provider="anthropic",
+            base_url=f"{stub}/ant",
+            model="claude-opus-5-5",
+            api_key="sk-ant-2",
+        ),
+    )
+    resp = await auth_client.post("/api/v1/scan-ai/extract", json={"text": "Rx", "images": [PAGE]})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["record"] == EXPECTED
+    content = _Stub.requests[-1]["body"]["messages"][0]["content"]
+    assert content[0] == {
+        "type": "image",
+        "source": {"type": "base64", "media_type": "image/jpeg", "data": PAGE},
+    }
+    assert content[1]["type"] == "text"
+    assert "Rx" in content[1]["text"]
+    assert "handwritten" in content[1]["text"]
+
+
+@pytest.mark.asyncio
+async def test_extract_input_checks(auth_client, stub):
+    await auth_client.put(
+        "/api/v1/scan-ai/settings",
+        json=_settings(enabled=True, base_url=f"{stub}/oai/v1", model="m"),
+    )
+    resp = await auth_client.post("/api/v1/scan-ai/extract", json={"text": "  "})
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Send the document text or page images"
+    resp = await auth_client.post("/api/v1/scan-ai/extract", json={"images": ["iVBORw0KGgo="]})
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Page images must be base64 JPEG"
+    resp = await auth_client.post("/api/v1/scan-ai/extract", json={"images": [PAGE] * 7})
+    assert resp.status_code == 422

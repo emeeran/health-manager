@@ -21,9 +21,16 @@ export interface ReadResult {
   /** Mean OCR confidence 0–100 over OCR'd pages; undefined for text PDFs. */
   confidence?: number;
   engine: ExtractedRecord["engine"];
+  /** Base64 JPEGs of the OCR'd pages, when asked for (AI handwriting reading). */
+  images: string[];
 }
 
 export const SCAN_ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
+/** Page images sent to the AI reader: enough for handwriting, small enough
+ * to upload quickly. The backends accept at most MAX_AI_IMAGES. */
+const AI_IMAGE_SIDE = 1600;
+const AI_IMAGE_QUALITY = 0.85;
+export const MAX_AI_IMAGES = 6;
 /** More pages than this is almost certainly not one record. */
 const MAX_PDF_PAGES = 10;
 /** Longest image side fed to OCR: phone photos are 4000px+, which is slow
@@ -80,6 +87,28 @@ async function createOcrWorker(
       if (m.status === "recognizing text") onProgress(m.progress);
     },
   });
+}
+
+/** A page as a base64 JPEG (no data: prefix), its longest side capped. */
+async function pageJpegBase64(canvas: HTMLCanvasElement): Promise<string> {
+  const scale = Math.min(
+    1,
+    AI_IMAGE_SIDE / Math.max(canvas.width, canvas.height),
+  );
+  const out = document.createElement("canvas");
+  out.width = Math.round(canvas.width * scale);
+  out.height = Math.round(canvas.height * scale);
+  out.getContext("2d")?.drawImage(canvas, 0, 0, out.width, out.height);
+  const blob = await new Promise<Blob | null>((resolve) =>
+    out.toBlob(resolve, "image/jpeg", AI_IMAGE_QUALITY),
+  );
+  if (!blob) throw new Error("Could not encode the page.");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
 }
 
 /** Decode an image upright (EXIF rotation) and scale it for OCR. */
@@ -145,7 +174,13 @@ export async function readDocuments(
   {
     onProgress = () => {},
     signal,
-  }: { onProgress?: (p: ReadProgress) => void; signal?: AbortSignal } = {},
+    collectImages = false,
+  }: {
+    onProgress?: (p: ReadProgress) => void;
+    signal?: AbortSignal;
+    /** Also return the OCR'd pages as JPEGs (for the AI reader). */
+    collectImages?: boolean;
+  } = {},
 ): Promise<ReadResult> {
   const checkAbort = () => {
     if (signal?.aborted) throw new ScanAbortedError();
@@ -159,6 +194,7 @@ export async function readDocuments(
   let done = 0;
   const texts: string[] = [];
   const confidences: number[] = [];
+  const images: string[] = [];
   let usedOcr = false;
 
   const report = (label: string, within = 0) =>
@@ -175,6 +211,9 @@ export async function readDocuments(
       checkAbort();
     }
     report(label);
+    if (collectImages && images.length < MAX_AI_IMAGES) {
+      images.push(await pageJpegBase64(canvas));
+    }
     const { data } = await worker.recognize(canvas);
     checkAbort();
     confidences.push(data.confidence);
@@ -253,5 +292,6 @@ export async function readDocuments(
         }
       : {}),
     engine: usedOcr ? "ocr" : "pdf-text",
+    images,
   };
 }

@@ -287,8 +287,8 @@ export function ScanRecordModal({
                     aria-hidden
                   />
                   <span>
-                    AI reading is on: the text read from the document (not the
-                    photo) goes to {aiSettings.model} at{" "}
+                    AI reading is on: the text read from the document, and
+                    photographed pages, go to {aiSettings.model} at{" "}
                     {hostOf(aiSettings.base_url)} to fill in the form.
                   </span>
                 </p>

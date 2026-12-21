@@ -67,8 +67,11 @@ export function ScanAiSection() {
       </h2>
       <p className="text-sm text-muted-foreground">
         Off by default. Scans are always read on this device first. With this
-        on, the text that was read is sent to the model you choose to fill in
-        the form more accurately. Nothing is saved until you approve it.
+        on, the text that was read, and the photographed or scanned pages
+        themselves, are sent to the model you choose, so it can read handwriting
+        and fill in the form more accurately. Pick a model that accepts images
+        (for Ollama, a vision model such as llava or qwen2.5vl). Nothing is
+        saved until you approve it.
       </p>
       {settings && household?.my_role === "admin" ? (
         <ScanAiForm settings={settings} onSaved={(s) => mutate(s, false)} />
