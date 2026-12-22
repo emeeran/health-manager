@@ -23,7 +23,7 @@ android {
     namespace = "groot.mobile"
 
     defaultConfig {
-        applicationId = "com.healthmanager.android"
+        applicationId = "com.healthmanager.v2"
         versionName = versionProps.getProperty("VERSION_NAME")
         versionCode = versionProps.getProperty("VERSION_CODE").toInt()
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
