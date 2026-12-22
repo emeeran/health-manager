@@ -7,7 +7,6 @@ import {
   Briefcase,
   DatabaseBackup,
   HardDrive,
-  HeartPulse,
   Hospital,
   House,
   Pill,
@@ -27,6 +26,7 @@ import { Login } from "@groot/shell/pages/auth/Login";
 import { Setup } from "@groot/shell/pages/auth/Setup";
 import { Consent } from "@groot/shell/pages/oauth/Consent";
 import { GrootUIProvider } from "@groot/ui/provider";
+import { BrandMark } from "./components/BrandMark";
 import { APP_NAME } from "./lib/app";
 import { DashboardPage } from "./pages/Dashboard";
 import { MembersPage, NotificationsPage, ProvidersPage, RemindersPage } from "./pages/Lists";
@@ -65,7 +65,7 @@ const PAGES: Array<NavDestination & { element: ReactNode; path?: string }> = [
 
 const SHELL_CONFIG: ShellConfig = {
   nav: PAGES,
-  brand: { label: APP_NAME, icon: HeartPulse, to: "/home" },
+  brand: { label: APP_NAME, icon: BrandMark, to: "/home" },
   login: {
     tagline: "Your family's health records, in one private place",
     description: "Self-hosted: visits, medicines, labs and appointments stay on your own server.",
