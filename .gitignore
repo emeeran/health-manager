@@ -17,3 +17,14 @@ web/dist/*
 
 # groot sync: per-run output
 .groot/sync-report.json
+
+# Left over from the pre-2.4.0 (Python/Rust/Tauri) app: local builds, and private
+# health data and secrets. This repo is public, so never track these.
+/backend/
+/desktop/
+/frontend/
+/server/
+/media/
+/docs/assets/
+/docs/Drug Schedule.pdf
+/medicine.csv
