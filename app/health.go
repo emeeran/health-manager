@@ -13,7 +13,6 @@ package app
 //	/members/{memberId}/conditions/{id}/overview        condition + linked records, medicines, labs
 //	/members/{memberId}/schedule?date=                  doses due that day
 //	/schedule?date=                                     doses due, every member
-//	/appointments/upcoming?days=                        scheduled appointments ahead
 //	/dashboard                                          the home page
 //	/records/{recordId}/attachments, /attachments/{id}  files (attachments.go)
 //	/notifications…                                     in-app notifications (notifications.go)
@@ -41,14 +40,10 @@ type Health struct {
 	Labs, Vitals, Appointments, Reminders *Repo
 }
 
-// NewHealth wires the repositories. Each gets its own copy of the resource
-// spec, so hooks that close over this DB never leak between instances.
+// NewHealth wires the repositories.
 func NewHealth(db *sql.DB, now func() time.Time, files storage.Adapter, loc *time.Location) *Health {
-	if loc == nil {
-		loc = time.Local
-	}
 	h := &Health{DB: db, Now: now, Files: files, Loc: loc}
-	repo := func(r *resource) *Repo { c := *r; return newRepo(db, now, &c) }
+	repo := func(r *resource) *Repo { return newRepo(db, now, r) }
 	h.Members = repo(memberResource)
 	h.Providers = repo(providerResource)
 	h.Conditions = repo(conditionResource)
@@ -60,7 +55,7 @@ func NewHealth(db *sql.DB, now func() time.Time, files storage.Adapter, loc *tim
 	h.Appointments = repo(appointmentResource)
 	h.Reminders = repo(reminderResource)
 
-	h.Records.res.decorate = func(ctx context.Context, row map[string]any) error {
+	h.Records.decorate = func(ctx context.Context, row map[string]any) error {
 		files, err := h.attachments(ctx, row["id"].(int64))
 		row["attachments"] = files
 		return err
@@ -108,7 +103,6 @@ func (h *Health) Register(rt *api.Router) {
 	m.Get("/schedule", h.withMember(h.memberSchedule))
 
 	rt.Get("/schedule", h.schedule)
-	rt.Get("/appointments/upcoming", h.upcoming)
 	rt.Get("/dashboard", h.dashboard)
 	h.registerAttachments(rt)
 	h.registerNotifications(rt)
@@ -119,11 +113,7 @@ type memberHandler func(w http.ResponseWriter, r *http.Request, member map[strin
 // withMember resolves {memberId} (404 "Member not found") for h.
 func (h *Health) withMember(fn memberHandler) api.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		id, err := pathID(r, "memberId")
-		if err != nil {
-			return err
-		}
-		m, err := h.Members.Get(r.Context(), 0, id)
+		m, err := pathMember(r, h.Members)
 		if err != nil {
 			return err
 		}
@@ -138,39 +128,30 @@ type CareTeamEntry struct {
 }
 
 func (h *Health) careTeam(ctx context.Context, memberID int64) ([]CareTeamEntry, error) {
-	rows, err := h.DB.QueryContext(ctx, `SELECT provider_id, uhid FROM member_providers mp
-		JOIN providers p ON p.id = mp.provider_id WHERE mp.member_id = ? ORDER BY p.name COLLATE NOCASE`, memberID)
+	rows, err := h.DB.QueryContext(ctx, `SELECT provider_id, uhid FROM member_providers WHERE member_id = ?`, memberID)
 	if err != nil {
 		return nil, err
 	}
-	type link struct {
-		id   int64
-		uhid sql.NullString
-	}
-	var links []link
+	defer rows.Close()
+	uhids := map[int64]*string{}
 	for rows.Next() {
-		var l link
-		if err := rows.Scan(&l.id, &l.uhid); err != nil {
-			rows.Close()
+		var id int64
+		var uhid *string
+		if err := rows.Scan(&id, &uhid); err != nil {
 			return nil, err
 		}
-		links = append(links, l)
+		uhids[id] = uhid
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	providers, err := h.Providers.query(ctx, `id IN (SELECT provider_id FROM member_providers WHERE member_id = ?)`, "", memberID)
+	if err != nil {
+		return nil, err
+	}
 	out := []CareTeamEntry{}
-	for _, l := range links {
-		p, err := h.Providers.Get(ctx, 0, l.id)
-		if err != nil {
-			return nil, err
-		}
-		e := CareTeamEntry{Provider: p}
-		if l.uhid.Valid {
-			e.UHID = &l.uhid.String
-		}
-		out = append(out, e)
+	for _, p := range providers {
+		out = append(out, CareTeamEntry{Provider: p, UHID: uhids[p["id"].(int64)]})
 	}
 	return out, nil
 }
@@ -247,10 +228,10 @@ func (h *Health) emergency(w http.ResponseWriter, r *http.Request, m map[string]
 	ctx, id := r.Context(), m["id"].(int64)
 	card := EmergencyCard{Member: m}
 	var err error
-	if card.Allergies, err = h.Allergies.List(ctx, id, nil); err != nil {
+	if card.Allergies, err = h.Allergies.List(ctx, id); err != nil {
 		return err
 	}
-	all, err := h.Conditions.List(ctx, id, nil)
+	all, err := h.Conditions.List(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -260,7 +241,7 @@ func (h *Health) emergency(w http.ResponseWriter, r *http.Request, m map[string]
 			card.Conditions = append(card.Conditions, c)
 		}
 	}
-	if card.Medications, err = h.Medications.List(ctx, id, map[string]string{"status": "active"}); err != nil {
+	if card.Medications, err = h.Medications.query(ctx, `member_id = ? AND status = 'active'`, "", id); err != nil {
 		return err
 	}
 	if card.CareTeam, err = h.careTeam(ctx, id); err != nil {
@@ -280,7 +261,7 @@ type TimelineItem struct {
 func (h *Health) timeline(w http.ResponseWriter, r *http.Request, m map[string]any) error {
 	ctx, id := r.Context(), m["id"].(int64)
 	out := []TimelineItem{}
-	records, err := h.Records.List(ctx, id, nil)
+	records, err := h.Records.List(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -294,7 +275,7 @@ func (h *Health) timeline(w http.ResponseWriter, r *http.Request, m map[string]a
 		}
 		out = append(out, TimelineItem{Kind: "record", Date: strOf(rec["recordDate"]), Title: title, Item: rec})
 	}
-	labs, err := h.Labs.List(ctx, id, nil)
+	labs, err := h.Labs.List(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -303,7 +284,7 @@ func (h *Health) timeline(w http.ResponseWriter, r *http.Request, m map[string]a
 			out = append(out, TimelineItem{Kind: "lab", Date: d, Title: strOf(l["testName"]), Item: l})
 		}
 	}
-	appts, err := h.Appointments.List(ctx, id, nil)
+	appts, err := h.Appointments.List(ctx, id)
 	if err != nil {
 		return err
 	}

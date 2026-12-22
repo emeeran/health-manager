@@ -92,13 +92,6 @@ export interface Allergy extends MemberRow {
 
 export interface MedSchedule {
   slots?: string[];
-  slotTimes?: Record<string, string>;
-  dosesStart?: number;
-  step?: number;
-  stepEveryDays?: number;
-  floor?: number;
-  onDays?: number;
-  offDays?: number;
 }
 
 export interface Medication extends MemberRow {

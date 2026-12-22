@@ -39,7 +39,7 @@ class ViewModelTest {
     fun `login asks for every field, then saves the session`() = runTest {
         val vm = LoginViewModel(api, sessions)
         vm.submit()
-        assertEquals(LoginState.MISSING_FIELDS, vm.state.value.error)
+        assertEquals(true, vm.state.value.missingFields)
         assertEquals(emptyList<String>(), api.calls)
 
         vm.setServer("health.example.com")

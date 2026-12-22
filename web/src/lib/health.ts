@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@groot/shell/lib/api";
 import type { FieldSpec } from "../components/ResourceForm";
 import type {
@@ -19,17 +19,11 @@ import type {
 /** Every health query key starts with "health", so one invalidation refreshes all views. */
 export const HEALTH = ["health"] as const;
 
-export function useHealth<T>(path: string, params?: Record<string, unknown>, enabled = true) {
+export function useHealth<T>(path: string, params?: Record<string, unknown>) {
   return useQuery({
     queryKey: [...HEALTH, path, params ?? {}],
     queryFn: () => apiClient.get<T>(path, params),
-    enabled,
   });
-}
-
-export function useInvalidateHealth() {
-  const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: HEALTH });
 }
 
 export const useMembers = () => useHealth<Member[]>("/members");
@@ -108,9 +102,9 @@ export function recordFields(providers?: Provider[], conditions?: Condition[]): 
     { name: "recordTime", label: "Time", type: "time" },
     { name: "recordType", label: "Type", type: "select", options: RECORD_TYPES, required: true },
     { name: "title", label: "Title", placeholder: "e.g. Follow-up, cardiology" },
-    { name: "providerId", label: "Provider", type: "select", options: ids(providers) },
+    { name: "providerId", label: "Provider", type: "select", numeric: true, options: ids(providers) },
     { name: "doctorName", label: "Doctor" },
-    { name: "conditionId", label: "Condition", type: "select", options: ids(conditions) },
+    { name: "conditionId", label: "Condition", type: "select", numeric: true, options: ids(conditions) },
     { name: "tags", label: "Tags" },
     { name: "diagnosis", label: "Diagnosis", type: "textarea" },
     { name: "clinicalData", label: "Findings / clinical notes", type: "textarea" },
@@ -141,7 +135,7 @@ export function medicationFields(conditions?: Condition[]): FieldSpec[] {
     { name: "startDate", label: "Start", type: "date" },
     { name: "endDate", label: "End", type: "date" },
     { name: "durationDays", label: "Duration (days)", type: "number" },
-    { name: "conditionId", label: "For condition", type: "select", options: ids(conditions) },
+    { name: "conditionId", label: "For condition", type: "select", numeric: true, options: ids(conditions) },
     { name: "prescriber", label: "Prescribed by" },
     { name: "notes", label: "Notes", type: "textarea" },
   ];
@@ -170,7 +164,7 @@ export function appointmentFields(providers?: Provider[]): FieldSpec[] {
   return [
     { name: "title", label: "Title", required: true, placeholder: "Dental cleaning" },
     { name: "scheduledAt", label: "When", type: "datetime", required: true },
-    { name: "providerId", label: "Provider", type: "select", options: ids(providers) },
+    { name: "providerId", label: "Provider", type: "select", numeric: true, options: ids(providers) },
     { name: "status", label: "Status", type: "select", options: ["scheduled", "completed", "cancelled"], required: true },
     { name: "location", label: "Location", wide: true },
     { name: "notes", label: "Notes", type: "textarea" },
@@ -182,16 +176,8 @@ export function reminderFields(members?: Member[]): FieldSpec[] {
     { name: "title", label: "Title", required: true },
     { name: "remindAt", label: "When", type: "datetime", required: true },
     { name: "repeat", label: "Repeat", type: "select", options: ["none", "daily", "weekly", "monthly", "yearly"], required: true },
-    { name: "memberId", label: "For", type: "select", options: ids(members) },
+    { name: "memberId", label: "For", type: "select", numeric: true, options: ids(members) },
     { name: "done", label: "Done", type: "checkbox", placeholder: "Mark as done" },
     { name: "notes", label: "Notes", type: "textarea" },
   ];
-}
-
-/** Turns select ids (strings) back into numbers for the API. */
-export function numericIds(payload: Record<string, unknown>, ...keys: string[]) {
-  for (const k of keys) {
-    if (typeof payload[k] === "string") payload[k] = Number(payload[k]);
-  }
-  return payload;
 }

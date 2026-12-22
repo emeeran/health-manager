@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -85,6 +86,7 @@ func TestMembersCRUD(t *testing.T) {
 		{"GET", "/api/v1/members/9/conditions", 404, "Member not found"},
 		{"GET", "/api/v1/members/1/conditions/9", 404, "Condition not found"},
 		{"DELETE", "/api/v1/members/9", 404, "Member not found"},
+		{"PATCH", "/api/v1/members/9", 404, "Member not found"},
 	} {
 		status, e, _ := h.call(c.method, c.path, "")
 		if status != c.status || e.Error.Message != c.msg {
@@ -118,6 +120,46 @@ func TestMemberScopeAndCascade(t *testing.T) {
 	h.app.Health.DB.QueryRow(`SELECT COUNT(*) FROM allergies`).Scan(&n)
 	if n != 0 {
 		t.Fatalf("allergies left after member delete: %d", n)
+	}
+}
+
+func TestEmergencyAndDashboardLists(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	h.mustCall("POST", "/api/v1/providers", `{"name":"Dr Zed"}`, 201)
+	h.mustCall("POST", "/api/v1/providers", `{"name":"dr adams"}`, 201)
+	h.mustCall("PUT", "/api/v1/members/1/providers/1", `{"uhid":"U-1"}`, 200)
+	h.mustCall("PUT", "/api/v1/members/1/providers/2", `{}`, 200)
+	h.mustCall("POST", "/api/v1/members/1/medications", `{"medicine":"Metformin"}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/medications", `{"medicine":"Old","status":"stopped"}`, 201)
+	for _, d := range []string{"2026-01-01", "2026-02-01", "2026-01-15", "2026-02-20", "2026-02-10", "2026-01-20"} {
+		h.mustCall("POST", "/api/v1/members/1/records", `{"recordDate":"`+d+`"}`, 201)
+	}
+	h.mustCall("POST", "/api/v1/reminders", `{"title":"Later","remindAt":"2026-03-01T10:00:00Z"}`, 201)
+	h.mustCall("POST", "/api/v1/reminders", `{"title":"Sooner","remindAt":"2026-02-01T10:00:00Z"}`, 201)
+	h.mustCall("POST", "/api/v1/reminders", `{"title":"Done","remindAt":"2026-02-01T10:00:00Z","done":true}`, 201)
+
+	card := data[EmergencyCard](t, h.mustCall("GET", "/api/v1/members/1/emergency", "", 200))
+	if len(card.Medications) != 1 || card.Medications[0]["medicine"] != "Metformin" {
+		t.Fatalf("emergency medications = %v", card.Medications)
+	}
+	if len(card.CareTeam) != 2 || card.CareTeam[0].Provider["name"] != "dr adams" || card.CareTeam[0].UHID != nil ||
+		card.CareTeam[1].Provider["name"] != "Dr Zed" || *card.CareTeam[1].UHID != "U-1" {
+		t.Fatalf("care team = %+v", card.CareTeam)
+	}
+
+	d := data[Dashboard](t, h.mustCall("GET", "/api/v1/dashboard", "", 200))
+	var recent []any
+	for _, r := range d.RecentRecords {
+		recent = append(recent, r["id"])
+	}
+	var due []any
+	for _, r := range d.DueReminders {
+		due = append(due, r["title"])
+	}
+	if fmt.Sprint(recent) != "[4 5 2 6 3]" || fmt.Sprint(due) != "[Sooner Later]" {
+		t.Fatalf("recent = %v, due = %v", recent, due)
 	}
 }
 
@@ -160,7 +202,6 @@ func TestLabsDeriveFlagsAndTrends(t *testing.T) {
 
 func TestExpandDay(t *testing.T) {
 	day := func(s string) time.Time { d, _ := time.Parse(time.DateOnly, s); return d }
-	ip := func(n int) *int { return &n }
 	cases := []struct {
 		name  string
 		med   Med
@@ -173,14 +214,13 @@ func TestExpandDay(t *testing.T) {
 		{"prn", Med{Status: "active", ScheduleType: "prn"}, "2026-03-01", nil, 0},
 		{"before start", Med{Status: "active", ScheduleType: "daily", StartDate: "2026-03-02"}, "2026-03-01", nil, 0},
 		{"after end", Med{Status: "active", ScheduleType: "daily", EndDate: "2026-02-28"}, "2026-03-01", nil, 0},
-		{"taper week 2", Med{Status: "active", ScheduleType: "taper", StartDate: "2026-03-01",
-			Schedule: Schedule{Slots: []string{"bedtime", "morning"}, DosesStart: ip(3)}}, "2026-03-09", []string{"morning", "bedtime"}, 2},
-		{"taper finished", Med{Status: "active", ScheduleType: "taper", StartDate: "2026-03-01",
-			Schedule: Schedule{DosesStart: ip(1)}}, "2026-03-08", nil, 0},
+		{"taper week 1", Med{Status: "active", ScheduleType: "taper", StartDate: "2026-03-01",
+			Schedule: Schedule{Slots: []string{"bedtime", "morning"}}}, "2026-03-07", []string{"morning", "bedtime"}, 1},
+		{"taper finished", Med{Status: "active", ScheduleType: "taper", StartDate: "2026-03-01"}, "2026-03-08", nil, 0},
 		{"cycle on", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01",
-			Schedule: Schedule{Slots: []string{"noon"}, OnDays: ip(2), OffDays: ip(1)}}, "2026-03-04", []string{"noon"}, 1},
-		{"cycle off", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01",
-			Schedule: Schedule{OnDays: ip(2), OffDays: ip(1)}}, "2026-03-03", nil, 0},
+			Schedule: Schedule{Slots: []string{"noon"}}}, "2026-03-21", []string{"noon"}, 1},
+		{"cycle off", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01"}, "2026-03-22", nil, 0},
+		{"cycle on again", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01"}, "2026-03-29", []string{"morning", "evening"}, 1},
 	}
 	for _, c := range cases {
 		doses := expandDay(c.med, day(c.on))
@@ -194,10 +234,6 @@ func TestExpandDay(t *testing.T) {
 		if strings.Join(slots, ",") != strings.Join(c.slots, ",") {
 			t.Errorf("%s: slots %v, want %v", c.name, slots, c.slots)
 		}
-	}
-	m := Med{Status: "active", ScheduleType: "daily", Schedule: Schedule{Slots: []string{"morning"}, SlotTimes: map[string]string{"morning": "07:15"}}}
-	if d := expandDay(m, day("2026-03-01")); len(d) != 1 || d[0].Time != "07:15" {
-		t.Errorf("slot time override = %+v", d)
 	}
 }
 
@@ -349,11 +385,10 @@ func TestReminderAndAppointmentJobs(t *testing.T) {
 		t.Fatalf("notifications = %+v", notes)
 	}
 	h.mustCall("POST", "/api/v1/notifications/1/read", "", 204)
-	e = h.mustCall("GET", "/api/v1/notifications/unread-count", "", 200)
-	if c := data[map[string]int](t, e); c["count"] != 2 {
-		t.Fatalf("unread = %v", c)
+	e = h.mustCall("POST", "/api/v1/notifications/read-all", "", 200)
+	if c := data[map[string]int](t, e); c["updated"] != 2 {
+		t.Fatalf("read-all = %v", c)
 	}
-	h.mustCall("POST", "/api/v1/notifications/read-all", "", 200)
 
 	e = h.mustCall("GET", "/api/v1/dashboard", "", 200)
 	d := data[Dashboard](t, e)

@@ -6,7 +6,9 @@ import { formatDate } from "../lib/format";
  * A lab test's values over time: a line with its reference band shaded and
  * out-of-range points marked. Plain SVG, no chart library.
  */
-export function TrendChart({ series, height = 140 }: { series: TrendSeries; height?: number }) {
+const height = 140;
+
+export function TrendChart({ series }: { series: TrendSeries }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(480);
   useEffect(() => {

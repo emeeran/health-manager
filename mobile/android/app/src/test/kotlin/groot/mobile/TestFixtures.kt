@@ -55,18 +55,18 @@ val ravi = Member(
 
 val sampleDashboard = Dashboard(
     members = listOf(
-        MemberSummary(asha, activeConditions = 1, activeMedications = 2, allergies = 1, lastVisit = "2026-12-01", abnormalLabs = 1),
-        MemberSummary(ravi, activeConditions = 0, activeMedications = 0, allergies = 0, lastVisit = null, abnormalLabs = 0),
+        MemberSummary(asha, activeConditions = 1, activeMedications = 2, allergies = 1, abnormalLabs = 1),
+        MemberSummary(ravi, activeConditions = 0, activeMedications = 0, allergies = 0, abnormalLabs = 0),
     ),
     date = "2026-12-22",
     doses = listOf(
-        Dose(10, 1, "Metformin", "500 mg", "breakfast", "09:30", 1, null),
-        Dose(11, 1, "Prednisolone", "5 mg", "morning", "08:30", 2, "taper: 2 now"),
+        Dose(1, "Metformin", "500 mg", "breakfast", "09:30", 1, null),
+        Dose(1, "Prednisolone", "5 mg", "morning", "08:30", 2, "taper: 2 now"),
     ),
-    prn = listOf(Dose(12, 2, "Paracetamol", "650 mg", "", "", 1, null)),
-    appointments = listOf(Appointment(5, 1, "Diabetes review", "2026-12-24T05:00:00.000Z", "City Clinic")),
-    dueReminders = listOf(Reminder(7, 1, "Book HbA1c test", "2026-12-22T03:30:00.000Z")),
-    recentRecords = listOf(RecordSummary(3, 1, "Quarterly check-up", "consultation", "2026-12-01")),
+    prn = listOf(Dose(2, "Paracetamol", "650 mg", "", "", 1, null)),
+    appointments = listOf(Appointment(1, "Diabetes review", "2026-12-24T05:00:00.000Z", "City Clinic")),
+    dueReminders = listOf(Reminder(1, "Book HbA1c test", "2026-12-22T03:30:00.000Z")),
+    recentRecords = listOf(RecordSummary(1, "Quarterly check-up", "consultation", "2026-12-01")),
     unreadNotifications = 2,
 )
 

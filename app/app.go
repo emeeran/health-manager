@@ -60,12 +60,10 @@ type Options struct {
 // App is the running app: its handler and its job queue.
 type App struct {
 	*server.App
-	Jobs     *jobs.Queue
-	MCP      *mcp.Service
-	Settings *settings.Service
-	Auth     *auth.Service
-	Health   *Health
-	Backups  *Backups
+	Jobs   *jobs.Queue
+	MCP    *mcp.Service
+	Auth   *auth.Service
+	Health *Health
 }
 
 // New builds the app.
@@ -98,7 +96,7 @@ func New(o Options) (*App, error) {
 	appSettings := settings.New(o.DB, settings.Options{Now: o.Now})
 	store := storage.New(storage.Options{Adapter: o.Storage, Config: cfg, RequireSession: authSvc.RequireSession, Limits: limits})
 
-	a := &App{Jobs: queue, MCP: mcpSvc, Settings: appSettings, Auth: authSvc, Health: health, Backups: backups}
+	a := &App{Jobs: queue, MCP: mcpSvc, Auth: authSvc, Health: health}
 	a.App = server.New(server.Options{
 		Env:            o.Env,
 		Now:            o.Now,
