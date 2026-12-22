@@ -34,12 +34,13 @@ DENSITIES = {
     "xxxhdpi": (192, 432),
 }
 # Radius of the logo's enclosing circle, as a share of the icon's size. The
-# foreground's 66dp safe circle has radius 33/108; 32dp leaves a sliver of
-# white between the drawing and the strictest (circular) mask.
-FOREGROUND_RADIUS = 32 / 108
+# foreground's 66dp safe circle has radius 33/108; the solid Heart H mark
+# reads best with clear space around it, so it sits well inside (27dp), at
+# about the size Android's keyline grid gives a square icon.
+FOREGROUND_RADIUS = 27 / 108
 # Legacy icons: inside a white circle (radius 0.5) or rounded square.
-LEGACY_ROUND_RADIUS = 0.44
-LEGACY_SQUARE_RADIUS = 0.47
+LEGACY_ROUND_RADIUS = 0.37
+LEGACY_SQUARE_RADIUS = 0.39
 
 
 def trimmed_logo() -> Image.Image:
