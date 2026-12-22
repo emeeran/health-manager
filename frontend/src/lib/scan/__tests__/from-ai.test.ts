@@ -115,4 +115,36 @@ describe("recordFromAi", () => {
     expect(rec.recordDate).toBeUndefined();
     expect(rec.medicines[0]).toMatchObject({ prn: true, slots: [] });
   });
+
+  it("fills dose times the AI left empty from the rules, by medicine name", () => {
+    const empty = { ...AI.record.medicines[0]!, slots: [] };
+    const rec = recordFromAi(
+      {
+        ...AI,
+        record: {
+          ...AI.record,
+          kind: "prescription",
+          medicines: [
+            { ...empty, medicine: "Tab Dolo 650" },
+            { ...empty, medicine: "Pantop 40" },
+            { ...empty, medicine: "Zincovit" },
+            { ...empty, medicine: "Cetzine 10", prn: true },
+          ],
+        },
+      },
+      [
+        "Rx",
+        "1) Tab Dolo 650 1-0-1 x 5 days after food",
+        "2) Tab. Pantop 40mg 1-0-0 before food",
+        "3) Tab Cetzine 10 0-0-1",
+      ].join("\n"),
+      { engine: "ocr" },
+    );
+    expect(rec.medicines.map((m) => m.slots)).toEqual([
+      ["morning", "dinner"],
+      ["morning"],
+      [], // not in the text
+      [], // as needed: no schedule
+    ]);
+  });
 });

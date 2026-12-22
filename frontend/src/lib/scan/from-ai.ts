@@ -12,6 +12,7 @@ import {
   formOf,
   nextKey,
   normalizeText,
+  parseMedicines,
   recordTypeFor,
 } from "./parse";
 import type { ExtractedLab, ExtractedMedicine, ExtractedRecord } from "./types";
@@ -43,12 +44,39 @@ function labFrom(
   };
 }
 
+/** A medicine's brand word, lower-cased: "Tab. Dolo 650" → "dolo". */
+function nameKey(name: string): string | undefined {
+  return name
+    .toLowerCase()
+    .replace(/^(?:\d+[.)]\s*)?(?:tab|cap|inj|syp|syr)[a-z]*\.?\s*/, "")
+    .match(/[a-z]{3,}/)?.[0];
+}
+
+/**
+ * Dose times the on-device rules read from the text, by medicine. Models
+ * (small local ones especially) often skip "1-0-1"-style schedules that
+ * the rules decode reliably from printed text.
+ */
+function ruleSlots(text: string): Map<string, MedicationSlot[]> {
+  const found = new Map<string, MedicationSlot[]>();
+  for (const med of parseMedicines(text, true)) {
+    const key = nameKey(med.medicine);
+    if (key && med.slots.length && !found.has(key)) found.set(key, med.slots);
+  }
+  return found;
+}
+
 function medicineFrom(
   med: AiExtraction["record"]["medicines"][number],
+  fallbackSlots: Map<string, MedicationSlot[]>,
 ): ExtractedMedicine {
-  const slots = MEDICATION_SLOTS.filter((s) =>
+  let slots = MEDICATION_SLOTS.filter((s) =>
     med.slots.includes(s),
   ) as MedicationSlot[];
+  if (!slots.length && !med.prn) {
+    const key = nameKey(med.medicine);
+    slots = (key && fallbackSlots.get(key)) || [];
+  }
   const timing = TIMINGS.find(
     (t) => t.toLowerCase() === med.timing?.trim().toLowerCase(),
   );
@@ -74,6 +102,7 @@ export function recordFromAi(
   const text = normalizeText(rawText);
   const isLab = record.kind === "lab_report";
   const labs = record.labs.map((lab) => labFrom(lab, isLab));
+  const fallbackSlots = isLab ? new Map() : ruleSlots(text);
   const today = new Date().toISOString().slice(0, 10);
   return {
     kind: record.kind,
@@ -100,7 +129,9 @@ export function recordFromAi(
         : {}),
     ...(record.advice ? { advice: record.advice.slice(0, 1000) } : {}),
     labs,
-    medicines: isLab ? [] : record.medicines.map(medicineFrom),
+    medicines: isLab
+      ? []
+      : record.medicines.map((med) => medicineFrom(med, fallbackSlots)),
     rawText: text,
     engine: meta.engine,
     ...(meta.confidence !== undefined ? { confidence: meta.confidence } : {}),
