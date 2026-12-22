@@ -45,6 +45,8 @@ export interface AiMedicine {
   medicine: string;
   dose_form: string | null;
   dosage: string | null;
+  /** The schedule as written ("1-0-1", "BD"…), decoded on the device. */
+  frequency: string | null;
   slots: string[];
   timing: string | null;
   duration_days: number | null;

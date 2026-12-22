@@ -346,6 +346,18 @@ function slotsFromPattern(m: RegExpExecArray): MedicationSlot[] {
   return three.filter((_, i) => on(m[i + 1]));
 }
 
+/** Dose times from a schedule as written: "1-0-1", "BD", "HS", "SOS"… */
+export function decodeFrequency(text: string): {
+  slots: MedicationSlot[];
+  prn: boolean;
+} {
+  const pattern = FREQ_PATTERN.exec(text);
+  if (pattern) return { slots: slotsFromPattern(pattern), prn: false };
+  const words = FREQ_WORDS.find(([re]) => re.test(text));
+  if (words?.[1] === "prn") return { slots: [], prn: true };
+  return { slots: words ? [...words[1]] : [], prn: false };
+}
+
 function durationDays(text: string): number | undefined {
   const m = DURATION.exec(text);
   if (!m) return undefined;
@@ -394,16 +406,7 @@ export function parseMedicineLine(
   if (!/[A-Za-z]{3}/.test(name) || name.length > 60) return null;
   if (!form && !strength) return null;
 
-  let slots: MedicationSlot[] = [];
-  let prn = false;
-  const pattern = FREQ_PATTERN.exec(all);
-  if (pattern) {
-    slots = slotsFromPattern(pattern);
-  } else {
-    const words = FREQ_WORDS.find(([re]) => re.test(all));
-    if (words?.[1] === "prn") prn = true;
-    else if (words) slots = [...words[1]];
-  }
+  const { slots, prn } = decodeFrequency(all);
   const timing = TIMING.find(([re]) => re.test(all))?.[1];
 
   return {

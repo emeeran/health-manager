@@ -42,6 +42,7 @@ const AI: AiExtraction = {
         medicine: "Dolo 650",
         dose_form: "tablet",
         dosage: "1 tab",
+        frequency: null,
         slots: ["morning", "dinner"],
         timing: "after food",
         duration_days: 5,
@@ -145,6 +146,34 @@ describe("recordFromAi", () => {
       ["morning"],
       [], // not in the text
       [], // as needed: no schedule
+    ]);
+  });
+
+  it("decodes the schedule as written, which wins over the model's slots", () => {
+    const med = { ...AI.record.medicines[0]!, slots: [] as string[] };
+    const rec = recordFromAi(
+      {
+        ...AI,
+        record: {
+          ...AI.record,
+          kind: "prescription",
+          medicines: [
+            { ...med, medicine: "Dolo 650", frequency: "1-0-1" },
+            // Wrong slots from the model; "BD" is morning and dinner.
+            { ...med, medicine: "Pantop 40", frequency: "BD", slots: ["noon"] },
+            { ...med, medicine: "Cetzine", frequency: "SOS" },
+            { ...med, medicine: "Zincovit", frequency: "as told" },
+          ],
+        },
+      },
+      "",
+      { engine: "ocr" },
+    );
+    expect(rec.medicines.map((m) => [m.slots, !!m.prn])).toEqual([
+      [["morning", "dinner"], false],
+      [["morning", "dinner"], false],
+      [[], true],
+      [[], false],
     ]);
   });
 });

@@ -177,7 +177,8 @@ ordered or done. advice: instructions, follow-up, notes.
 or "Negative"), units, ref_range (e.g. "4.0 - 5.6"), flag ("H", "L" or null).
 - medicines: one entry per prescribed medicine: medicine (name and strength \
 as written), dose_form (Tab, Cap, Inj, Syp, Cream, Drops, Inhaler or Other), \
-dosage (amount per dose, e.g. "1 tab"), slots (when to take it, any of \
+dosage (amount per dose, e.g. "1 tab"), frequency (the dosing schedule \
+exactly as written, e.g. "1-0-1", "BD", "OD", "HS", "SOS"), slots (when to take it, any of \
 morning, breakfast, noon, evening, dinner, bedtime; 1-0-1 means morning and \
 dinner, 1-1-1 morning, noon and dinner, OD morning, BD morning and dinner, \
 TDS morning, noon and dinner, HS bedtime), timing ("Before food", "After food" \
@@ -219,6 +220,7 @@ RESPONSE_SCHEMA: dict[str, Any] = {
                     "medicine": {"type": "string"},
                     "dose_form": _STR,
                     "dosage": _STR,
+                    "frequency": _STR,
                     "slots": {"type": "array", "items": {"type": "string", "enum": list(SLOTS)}},
                     "timing": _STR,
                     "duration_days": {"type": ["integer", "null"]},
@@ -228,6 +230,7 @@ RESPONSE_SCHEMA: dict[str, Any] = {
                     "medicine",
                     "dose_form",
                     "dosage",
+                    "frequency",
                     "slots",
                     "timing",
                     "duration_days",
@@ -375,6 +378,7 @@ def normalize(data: Any) -> dict:
                 "medicine": name,
                 "dose_form": _text(row.get("dose_form")),
                 "dosage": _text(row.get("dosage")),
+                "frequency": _text(row.get("frequency")),
                 "slots": slots,
                 "timing": _text(row.get("timing")),
                 "duration_days": _days(row.get("duration_days")),
