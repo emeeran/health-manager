@@ -1,12 +1,12 @@
-// Package app is the example application built on groot-go, the Go
-// twin of groot's apps/web/src/server: the part a new project replaces.
-// It is app-owned: `go run ./.groot sync` never touches it.
+// Package app is the Family Health Manager, built on groot-go (the Go
+// twin of groot's apps/web/src/server). It is app-owned:
+// `go run ./.groot sync` never touches it.
 //
 // New wires groot's packages the way groot's app.ts does:
 //
 //	public      /api/v1/auth, /api/v1/passkey
 //	MCP         /mcp, /.well-known/oauth-*, /oauth/*  (groot/core/mcp)
-//	session     /api/v1/todos (todos.go), /jobs, /storage, /settings, /mcp
+//	session     /api/v1/members… (health.go), /backups, /jobs, /storage, /settings, /mcp
 //	probes      /health, /ready                        (groot/core/server)
 //	everything else: the React UI embedded from web/dist (groot/core/spa)
 package app
@@ -22,6 +22,7 @@ import (
 	"github.com/emeeran/health-manager/groot/core/config"
 	"github.com/emeeran/health-manager/groot/core/kv"
 	"github.com/emeeran/health-manager/groot/core/mcp"
+	"github.com/emeeran/health-manager/groot/core/notification"
 	"github.com/emeeran/health-manager/groot/core/passkey"
 	"github.com/emeeran/health-manager/groot/core/ratelimit"
 	"github.com/emeeran/health-manager/groot/core/server"
@@ -33,7 +34,7 @@ import (
 )
 
 // Name is the app's display name.
-const Name = "groot-go"
+const Name = "Health Manager"
 
 // Configure is the app's config: groot's apps/web/src/server/config.ts.
 // Change groot's defaults for this app here.
@@ -63,7 +64,8 @@ type App struct {
 	MCP      *mcp.Service
 	Settings *settings.Service
 	Auth     *auth.Service
-	Todos    *Todos
+	Health   *Health
+	Backups  *Backups
 }
 
 // New builds the app.
@@ -85,23 +87,24 @@ func New(o Options) (*App, error) {
 	limits := ratelimit.NewSet(cfg, o.Env.TrustedProxies, ratelimit.NewMemory(o.Now))
 	authSvc := auth.New(o.DB, o.Env, cfg, limits, o.Now)
 	queue := jobs.New(jobs.Options{DB: o.DB, Config: cfg, KV: kv.New(o.DB, o.Now), Now: o.Now})
-	todos := &Todos{DB: o.DB, Now: o.Now}
-	registerTodoJobs(queue, todos)
+	health := NewHealth(o.DB, o.Now, o.Storage, time.Local)
+	health.Push = notification.New(o.Env, notification.Options{})
+	backups := &Backups{DB: o.DB, Files: o.Storage, Now: o.Now}
+	health.registerJobs(queue, backups)
 
 	mcpSvc := mcp.New(mcp.Options{DB: o.DB, Env: o.Env, Config: cfg, Auth: authSvc, Limits: limits, Now: o.Now})
 	mcpSvc.AddTool(mcp.Whoami)
-	registerTodoTools(mcpSvc, todos)
 
 	appSettings := settings.New(o.DB, settings.Options{Now: o.Now})
 	store := storage.New(storage.Options{Adapter: o.Storage, Config: cfg, RequireSession: authSvc.RequireSession, Limits: limits})
 
-	a := &App{Jobs: queue, MCP: mcpSvc, Settings: appSettings, Auth: authSvc, Todos: todos}
+	a := &App{Jobs: queue, MCP: mcpSvc, Settings: appSettings, Auth: authSvc, Health: health, Backups: backups}
 	a.App = server.New(server.Options{
 		Env:            o.Env,
 		Now:            o.Now,
 		Wrap:           o.Wrap,
 		OpenCORSPaths:  mcp.OpenCORSPaths,
-		LargeBodyPaths: []string{"/api/v1" + storage.UploadPath},
+		LargeBodyPaths: []string{"/api/v1" + storage.UploadPath, AttachmentsPath},
 		Fallback:       spa.Handler(o.Dist, spa.Options{Name: cfg.App.Name}),
 		Routes: func(rt *api.Router) {
 			// Public
@@ -113,7 +116,8 @@ func New(o Options) (*App, error) {
 
 			// Signed in (cookie or bearer token)
 			private := rt.Group("", authSvc.RequireSession)
-			todos.Register(private)
+			health.Register(private)
+			backups.Register(private)
 			appSettings.Register(private)
 			queue.RegisterRoutes(rt, authSvc.RequireSession)
 			store.Register(rt)

@@ -1,8 +1,8 @@
-// Command groot-go runs the app: one binary with the API, the jobs worker
+// Command health-manager runs the app: one binary with the API, the jobs worker
 // and the UI (groot's entry.node.ts).
 //
-//	groot-go [serve]   run the server
-//	groot-go version   print the version
+//	health-manager [serve]   run the server
+//	health-manager version   print the version
 //
 // Configuration is groot's environment variables (groot/core/config: PORT,
 // DATABASE_URL, JWT_SECRET_KEY, ORIGIN, …), read from the environment and,
@@ -103,6 +103,9 @@ func serve() error {
 	go func() { errc <- srv.ListenAndServe() }()
 	slog.Info(fmt.Sprintf("Server is running on http://localhost:%d", env.Port), "version", version, "mode", env.Mode)
 	if err := a.Jobs.Start(ctx); err != nil {
+		return err
+	}
+	if err := a.Health.EnsureSchedules(ctx, a.Jobs); err != nil {
 		return err
 	}
 	if env.IsProduction() {
