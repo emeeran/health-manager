@@ -5,7 +5,8 @@
 // insights would be actively harmful. Only the static app shell (HTML/JS/CSS)
 // is cached, so the UI loads fast and survives a flaky network while every
 // data request always hits the server.
-const CACHE_NAME = "fhm-shell-v1";
+// Bump to evict every older cache on activate (v1 kept a stale logo).
+const CACHE_NAME = "fhm-shell-v2";
 const PRECACHE_URLS = ["/", "/index.html"];
 
 // Install — precache the app shell. We do NOT call skipWaiting() here: the
@@ -63,12 +64,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static assets: cache-first (Vite emits content-hashed /assets/* URLs, so
-  // a cached hit is always the correct version). Never cache an HTML fallback
-  // as JS/CSS — that happens when a hashed chunk is gone after a deploy;
-  // serve a 404 so the app can recover via a reload rather than executing
-  // HTML as a script.
-  if (request.url.match(/\.(js|css|png|jpg|jpeg|gif|svg|ico|woff2?|map)$/)) {
+  // Hashed build output (/assets/*): cache-first. Vite puts a content hash
+  // in these names, so a cached hit is always the right version. Never cache
+  // an HTML fallback as JS/CSS — that happens when a hashed chunk is gone
+  // after a deploy; serve a 404 so the app can recover via a reload rather
+  // than executing HTML as a script.
+  const url = new URL(request.url);
+  if (url.pathname.startsWith("/assets/")) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;
@@ -90,6 +92,28 @@ self.addEventListener("fetch", (event) => {
           return response;
         });
       }),
+    );
+    return;
+  }
+
+  // Other static files (the logo, icons, manifest) keep the same name when
+  // they change: network-first, so a new logo shows at once, with the cached
+  // copy for offline use.
+  if (url.pathname.match(/\.(png|jpg|jpeg|gif|svg|ico|webmanifest|json)$/)) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches
+            .match(request)
+            .then((r) => r || new Response("", { status: 504 })),
+        ),
     );
   }
 });
