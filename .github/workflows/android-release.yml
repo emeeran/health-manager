@@ -84,14 +84,14 @@ jobs:
 
       - uses: ./mobile/.github/actions/setup-android
 
-      # CI already ran lint and the unit tests on main.
-      - name: Build the signed release APK
+      # A run can start from any branch or tag, so test what's released.
+      - name: Test and build the signed release APK
         working-directory: mobile/android
         env:
           RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --console=plain
+        run: ./gradlew testDebugUnitTest assembleRelease --console=plain
 
       - name: Verify the signature
         id: apk
