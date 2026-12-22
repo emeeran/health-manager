@@ -12,6 +12,7 @@ import {
   formOf,
   nextKey,
   normalizeText,
+  decodeFrequency,
   parseMedicines,
   recordTypeFor,
 } from "./parse";
@@ -73,7 +74,13 @@ function medicineFrom(
   let slots = MEDICATION_SLOTS.filter((s) =>
     med.slots.includes(s),
   ) as MedicationSlot[];
-  if (!slots.length && !med.prn) {
+  // Models copy "1-0-1" reliably but often turn it into the wrong slots
+  // (or none): the schedule as written wins when the rules can decode it,
+  // then the model's slots, then the rules' own reading of the OCR text.
+  const written = med.frequency ? decodeFrequency(med.frequency) : null;
+  const prn = med.prn || !!written?.prn;
+  if (written?.slots.length) slots = written.slots;
+  if (!slots.length && !prn) {
     const key = nameKey(med.medicine);
     slots = (key && fallbackSlots.get(key)) || [];
   }
@@ -86,10 +93,10 @@ function medicineFrom(
     ...(med.dose_form ? { dose_form: formOf(med.dose_form) } : {}),
     medicine: med.medicine.slice(0, 200),
     ...(med.dosage ? { dosage: med.dosage.slice(0, 100) } : {}),
-    slots: med.prn ? [] : slots,
+    slots: prn ? [] : slots,
     ...(timing ? { timing } : {}),
     ...(med.duration_days ? { duration_days: med.duration_days } : {}),
-    ...(med.prn ? { prn: true } : {}),
+    ...(prn ? { prn: true } : {}),
   };
 }
 
