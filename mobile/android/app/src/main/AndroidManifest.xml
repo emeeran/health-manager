@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The app is a client of a self-hosted Health Manager server. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:name=".GrootMobileApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.GrootMobile"
+        android:usesCleartextTraffic="true">
+        <!-- Cleartext is allowed for servers on a home network (http://192.168.x.x:3000); https is the default. -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="uiMode"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

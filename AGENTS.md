@@ -36,3 +36,15 @@ A Go app built on groot-go: the Go twin of groot (same `/api/v1`, same UI).
   - Expected values are literals.
   - Mock only what the process doesn't own: the clock and remote HTTP.
 - **Dependencies:** standard library first. A new Go dependency needs a reason in the PR.
+
+## This app: Health Manager
+
+- **Server:** `app/` holds the health domain. `resource.go` is a spec-driven CRUD (one `resource` per table in
+  `resources.go`); routes are mounted in `health.go`. Dosing schedules are in `dosing.go`, dashboard/trends in
+  `insights.go`, jobs in `jobs.go`, backups in `backup.go`. Schema: `app/migrations/001-health.sql`.
+- **Web:** pages in `web/src/pages`, shared form/list/chart components in `web/src/components`, API hooks and
+  field specs in `web/src/lib/health.ts`. `web/src/app.css` adds `@source "."` so Tailwind scans `web/src`.
+- **Android:** `mobile/` is a groot-mobile-app child with its own `AGENTS.md`; follow it there. It talks to the
+  server's `/api/v1` with a bearer token, so API changes that drop or rename fields break it: check
+  `mobile/android/app/src/main/kotlin/groot/mobile/data/Parsers.kt`.
+- Two boilerplates sync into this repo; see the README's sync table.
