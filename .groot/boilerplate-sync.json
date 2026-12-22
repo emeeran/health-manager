@@ -1,0 +1,13 @@
+{
+  "boilerplate": {
+    "name": "groot-go",
+    "repo": "https://github.com/AshikNesin/groot-go",
+    "module": "github.com/ashiknesin/groot-go"
+  },
+  "last_sync": {
+    "version": "0.3.0",
+    "commit": "50e9b06621af721c128dc9f15d45796902d187ee",
+    "date": "2026-12-22T13:21:27Z"
+  },
+  "additional_exclusions": []
+}
