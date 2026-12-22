@@ -33,7 +33,11 @@ export async function extractRecord(
     ...(read.confidence !== undefined ? { confidence: read.confidence } : {}),
   };
   if (useAi && (read.text.trim() || read.images.length > 0)) {
-    options.onProgress?.({ label: "Asking AI to read the text…", progress: 1 });
+    options.onProgress?.({
+      label:
+        "Asking AI to read the document… a local model can take a few minutes",
+      progress: 1,
+    });
     try {
       const ai = await extractWithAi(
         read.text.slice(0, 60_000),

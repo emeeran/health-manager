@@ -95,8 +95,9 @@ export function listScanAiModels(body: {
   });
 }
 
-/** Local models on a CPU can take minutes. */
-const EXTRACT_TIMEOUT_MS = 200_000;
+/** Past the backends' own limits (180 s for cloud providers, 600 s for a
+ * local Ollama, which on a CPU may first load a multi-GB model). */
+const EXTRACT_TIMEOUT_MS = 620_000;
 
 /** `images`: base64 JPEG pages, so the model can read handwriting. */
 export function extractWithAi(
