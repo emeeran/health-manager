@@ -38,6 +38,7 @@ export const en = {
       household: "Household",
       data: "Data",
       sync: "Sync",
+      about: "About",
     },
     general: {
       heading: "General",
