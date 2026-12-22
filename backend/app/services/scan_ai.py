@@ -44,6 +44,8 @@ MAX_ROWS = 100
 MAX_FIELD = 2_000
 LIST_TIMEOUT = 15.0
 EXTRACT_TIMEOUT = 180.0
+# A local Ollama on a CPU may first have to load a multi-GB vision model.
+LOCAL_EXTRACT_TIMEOUT = 600.0
 # Models that take Anthropic's server-side refusal fallback.
 FALLBACK_MODELS = (
     "claude-fable-5-2",
@@ -496,7 +498,8 @@ async def _openai_extract(config: dict, api_key: str | None, text: str, images: 
     if config["provider"] == "ollama":
         body["temperature"] = 0
     try:
-        async with httpx.AsyncClient(timeout=EXTRACT_TIMEOUT) as http:
+        timeout = LOCAL_EXTRACT_TIMEOUT if config["provider"] == "ollama" else EXTRACT_TIMEOUT
+        async with httpx.AsyncClient(timeout=timeout) as http:
             resp = await http.post(
                 f"{config['base_url'].rstrip('/')}/chat/completions",
                 headers=_openai_headers(api_key),

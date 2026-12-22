@@ -38,6 +38,8 @@ const MAX_ROWS: usize = 100;
 const MAX_FIELD: usize = 2_000;
 const LIST_TIMEOUT: Duration = Duration::from_secs(15);
 const EXTRACT_TIMEOUT: Duration = Duration::from_secs(180);
+/// A local Ollama on a CPU may first have to load a multi-GB vision model.
+const LOCAL_EXTRACT_TIMEOUT: Duration = Duration::from_secs(600);
 /// Models that take Anthropic's server-side refusal fallback.
 const FALLBACK_MODELS: &[&str] =
     &["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"];
@@ -606,7 +608,7 @@ async fn openai_extract(
     let resp = with_key(http().post(url), api_key)
         .header("Content-Type", "application/json")
         .body(body.to_string())
-        .timeout(EXTRACT_TIMEOUT)
+        .timeout(if config.provider == "ollama" { LOCAL_EXTRACT_TIMEOUT } else { EXTRACT_TIMEOUT })
         .send()
         .await
         .map_err(|e| transport_error(&e))?;
