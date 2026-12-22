@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Outline of the logo for themed icons, which keep only the alpha channel. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateX="19.5" android:translateY="19.8" android:scaleX="0.69" android:scaleY="0.69">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="3.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M33,18H29A7,7 0 0 0 22,25V80A7,7 0 0 0 29,87H71A7,7 0 0 0 78,80V25A7,7 0 0 0 71,18H67" />
+        <path android:fillColor="#FFFFFF" android:pathData="M40.5,10h19a4.5,4.5 0 0 1 4.5,4.5v4a4.5,4.5 0 0 1 -4.5,4.5h-19a4.5,4.5 0 0 1 -4.5,-4.5v-4a4.5,4.5 0 0 1 4.5,-4.5z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M62,36H70M62,43H70M62,50H68" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="4.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M35,33V44Q35,56 45,56Q55,56 55,44V33M45,56V67Q45,79 55,79Q63,79 63,73.5" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="3.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M56,66a7,7 0 1 1 14,0a7,7 0 1 1 -14,0z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M60,66a3,3 0 1 1 6,0a3,3 0 1 1 -6,0z" />
+    </group>
+</vector>

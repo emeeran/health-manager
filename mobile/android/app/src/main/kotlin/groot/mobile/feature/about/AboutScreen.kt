@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -21,6 +22,7 @@ import groot.kit.settings.SettingsSection
 import groot.kit.theme.S
 import groot.mobile.R
 import groot.mobile.ui.makerUrl
+import groot.mobile.ui.components.BrandLogo
 import groot.mobile.ui.components.GrootTopBar
 
 @Composable
@@ -37,11 +39,14 @@ fun AboutScreen(buildInfo: BuildInfo, onNavigateUp: () -> Unit) {
                 .padding(start = S.lg, end = S.lg, top = S.xs, bottom = S.xxl),
             verticalArrangement = Arrangement.spacedBy(S.xl),
         ) {
-            SettingsAppHeader(
-                appName = stringResource(R.string.app_name),
-                versionLine = stringResource(R.string.about_tagline),
-                icon = painterResource(R.drawable.ic_launcher_foreground),
-            )
+            // The kit header tints its icon to one color, so the logo is drawn above it instead.
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BrandLogo(Modifier.padding(top = S.lg))
+                SettingsAppHeader(
+                    appName = stringResource(R.string.app_name),
+                    versionLine = stringResource(R.string.about_tagline),
+                )
+            }
             SettingsSection(title = stringResource(R.string.about_section_build)) {
                 SettingsInfoRow(stringResource(R.string.about_version), buildInfo.versionName, painterResource(R.drawable.ic_info))
                 SettingsInfoRow(stringResource(R.string.about_build), buildInfo.versionCode.toString(), painterResource(R.drawable.ic_tag))

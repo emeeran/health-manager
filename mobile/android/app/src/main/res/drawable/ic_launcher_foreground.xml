@@ -1,23 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A heart with a pulse line, on the adaptive-icon safe zone (108dp canvas, 66dp safe area). -->
+<!-- Clipboard and stethoscope inside the adaptive-icon safe zone (108dp canvas, 66dp safe area). Same artwork as web/public/favicon.svg. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:translateX="30"
-        android:translateY="30"
-        android:scaleX="2"
-        android:scaleY="2">
-        <path
-            android:fillColor="@android:color/white"
-            android:pathData="M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z" />
-        <path
-            android:strokeColor="@color/launcher_background"
-            android:strokeWidth="1.6"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:pathData="M5,11.5h3.5l1.5,-3 2.5,6 1.5,-3H19" />
+    <group android:translateX="19.5" android:translateY="19.8" android:scaleX="0.69" android:scaleY="0.69">
+        <path android:fillColor="#0A2E2B" android:fillAlpha="0.45" android:pathData="M31,21h40a7,7 0 0 1 7,7v54a7,7 0 0 1 -7,7h-40a7,7 0 0 1 -7,-7v-54a7,7 0 0 1 7,-7z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M29,18h42a7,7 0 0 1 7,7v55a7,7 0 0 1 -7,7h-42a7,7 0 0 1 -7,-7v-55a7,7 0 0 1 7,-7z" />
+        <path android:strokeColor="#CFE3E0" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M62,36H70M62,43H70M62,50H68" />
+        <path android:strokeColor="#0F3F3C" android:strokeWidth="2.6" android:pathData="M40.5,11h19a4.5,4.5 0 0 1 4.5,4.5v4a4.5,4.5 0 0 1 -4.5,4.5h-19a4.5,4.5 0 0 1 -4.5,-4.5v-4a4.5,4.5 0 0 1 4.5,-4.5z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="50" android:startY="11" android:endX="50" android:endY="24" android:startColor="#99F6E4" android:endColor="#2DD4BF" />
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#0F3F3C" android:pathData="M47.8,15.5a2.2,2.2 0 1 1 4.4,0a2.2,2.2 0 1 1 -4.4,0z" />
+        <path android:strokeColor="#0F766E" android:strokeWidth="4.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M35,33V44Q35,56 45,56Q55,56 55,44V33M45,56V67Q45,79 55,79Q63,79 63,73.5" />
+        <path android:fillColor="#134E4A" android:pathData="M33.75,28h2.5a2.75,2.75 0 0 1 0,5.5h-2.5a2.75,2.75 0 0 1 0,-5.5z" />
+        <path android:fillColor="#134E4A" android:pathData="M53.75,28h2.5a2.75,2.75 0 0 1 0,5.5h-2.5a2.75,2.75 0 0 1 0,-5.5z" />
+        <path android:fillColor="#134E4A" android:pathData="M54.4,66a8.6,8.6 0 1 1 17.2,0a8.6,8.6 0 1 1 -17.2,0z" />
+        <path android:fillColor="#E2F3F1" android:pathData="M57.4,66a5.6,5.6 0 1 1 11.2,0a5.6,5.6 0 1 1 -11.2,0z" />
+        <path android:fillColor="#F43F5E" android:pathData="M59.7,66a3.3,3.3 0 1 1 6.6,0a3.3,3.3 0 1 1 -6.6,0z" />
     </group>
 </vector>
