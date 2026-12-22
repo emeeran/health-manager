@@ -1,0 +1,417 @@
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/emeeran/health-manager/groot/core/auth"
+	"github.com/emeeran/health-manager/groot/core/storage"
+	"github.com/emeeran/health-manager/groot/jobs"
+)
+
+// data decodes an envelope's data into v.
+func data[T any](t *testing.T, e envelope) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal(e.Data, &v); err != nil {
+		t.Fatalf("decode %s: %v", e.Data, err)
+	}
+	return v
+}
+
+func (h *harness) mustCall(method, path, body string, want int) envelope {
+	h.t.Helper()
+	status, e, raw := h.call(method, path, body)
+	if status != want {
+		h.t.Fatalf("%s %s = %d, want %d: %s", method, path, status, want, raw)
+	}
+	return e
+}
+
+func TestMembersCRUD(t *testing.T) {
+	h := newHarness(t)
+	if status, e, _ := h.call("GET", "/api/v1/members", ""); status != 401 || e.Error.Code != "SESSION_INVALID" {
+		t.Fatalf("signed out = %d %+v", status, e.Error)
+	}
+	h.signUp()
+
+	status, e, raw := h.call("POST", "/api/v1/members", `{"name":"  ","sex":"x","birthDate":"2020-13-01"}`)
+	if status != 400 || e.Error.Code != "VALIDATION_ERROR" {
+		t.Fatalf("invalid = %d %s", status, raw)
+	}
+	for field, msg := range map[string]string{
+		"name":      "Name is required",
+		"sex":       "Expected one of: male, female, other",
+		"birthDate": "Expected a date (YYYY-MM-DD)",
+	} {
+		if got := e.Error.Details[field]; len(got) != 1 || got[0] != msg {
+			t.Errorf("%s = %v, want %q", field, got, msg)
+		}
+	}
+
+	_, _, raw = h.call("POST", "/api/v1/members", `{"name":"Ada","birthDate":"1990-05-01","bloodGroup":"O+"}`)
+	want := `{"success":true,"data":{"id":1,"name":"Ada","relationship":"self","birthDate":"1990-05-01","sex":null,"bloodGroup":"O+",
+		"phone":null,"address":null,"notes":null,"medicalHistory":null,"familyMedicalHistory":null,
+		"emergencyContactName":null,"emergencyContactPhone":null,
+		"createdAt":"2026-03-01T12:00:00.000Z","updatedAt":"2026-03-01T12:00:00.000Z"}}`
+	if !jsonEqual(raw, want) {
+		t.Fatalf("create = %s", raw)
+	}
+
+	h.now = h.now.Add(time.Hour)
+	e = h.mustCall("PATCH", "/api/v1/members/1", `{"relationship":"parent","bloodGroup":null}`, 200)
+	m := data[map[string]any](t, e)
+	if m["relationship"] != "parent" || m["bloodGroup"] != nil || m["name"] != "Ada" || m["updatedAt"] != "2026-03-01T13:00:00.000Z" {
+		t.Fatalf("patch = %v", m)
+	}
+	if status, e, _ := h.call("PATCH", "/api/v1/members/1", `{"name":null}`); status != 400 || e.Error.Details["name"][0] != "Name is required" {
+		t.Fatalf("null required = %d %+v", status, e.Error)
+	}
+
+	for _, c := range []struct {
+		method, path string
+		status       int
+		msg          string
+	}{
+		{"GET", "/api/v1/members/abc", 400, "Invalid id format"},
+		{"GET", "/api/v1/members/9", 404, "Member not found"},
+		{"GET", "/api/v1/members/9/conditions", 404, "Member not found"},
+		{"GET", "/api/v1/members/1/conditions/9", 404, "Condition not found"},
+		{"DELETE", "/api/v1/members/9", 404, "Member not found"},
+	} {
+		status, e, _ := h.call(c.method, c.path, "")
+		if status != c.status || e.Error.Message != c.msg {
+			t.Errorf("%s %s = %d %q", c.method, c.path, status, e.Error.Message)
+		}
+	}
+}
+
+func TestMemberScopeAndCascade(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	h.mustCall("POST", "/api/v1/members", `{"name":"Bob"}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/allergies", `{"substance":"Penicillin","severity":"severe"}`, 201)
+
+	// Another member's row is not found through this member.
+	if status, e, _ := h.call("GET", "/api/v1/members/2/allergies/1", ""); status != 404 || e.Error.Message != "Allergy not found" {
+		t.Fatalf("cross-member = %d %+v", status, e.Error)
+	}
+	if status, _, _ := h.call("DELETE", "/api/v1/members/2/allergies/1", ""); status != 404 {
+		t.Fatalf("cross-member delete = %d", status)
+	}
+	// A reference to a missing provider is a field error.
+	status, e, _ := h.call("POST", "/api/v1/members/1/records", `{"recordDate":"2026-02-01","providerId":7}`)
+	if status != 400 || e.Error.Details["providerId"][0] != "Not found" {
+		t.Fatalf("bad ref = %d %+v", status, e.Error)
+	}
+
+	h.mustCall("DELETE", "/api/v1/members/1", "", 204)
+	var n int
+	h.app.Health.DB.QueryRow(`SELECT COUNT(*) FROM allergies`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("allergies left after member delete: %d", n)
+	}
+}
+
+func TestLabsDeriveFlagsAndTrends(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	e := h.mustCall("POST", "/api/v1/members/1/labs", `{"testName":"HbA1c","result":"7.2 %","refRange":"4.0 - 5.6","resultDate":"2026-01-10"}`, 201)
+	lab := data[map[string]any](t, e)
+	if lab["valueNum"] != 7.2 || lab["refLow"] != 4.0 || lab["refHigh"] != 5.6 || lab["flag"] != "high" {
+		t.Fatalf("derived = %v", lab)
+	}
+	// The client cannot set derived fields; a new result re-derives them.
+	e = h.mustCall("PATCH", "/api/v1/members/1/labs/1", `{"result":"5.1","flag":"low"}`, 200)
+	if lab = data[map[string]any](t, e); lab["flag"] != "normal" || lab["valueNum"] != 5.1 {
+		t.Fatalf("re-derived = %v", lab)
+	}
+	h.mustCall("POST", "/api/v1/members/1/labs", `{"testName":"Hb A1C","result":"<6.5","resultDate":"2026-03-01","refRange":"<5.7"}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/labs", `{"testName":"Urine colour","result":"pale"}`, 201)
+
+	e = h.mustCall("GET", "/api/v1/members/1/labs/trends", "", 200)
+	series := data[[]TrendSeries](t, e)
+	if len(series) != 1 || series[0].TestName != "Hb A1C" || len(series[0].Points) != 2 ||
+		series[0].Points[0].Value != 5.1 || series[0].Latest.Value != 6.5 || *series[0].Latest.Flag != "high" {
+		t.Fatalf("trends = %+v", series)
+	}
+
+	// The condition page charts its tracked tests.
+	h.mustCall("POST", "/api/v1/members/1/conditions", `{"name":"Diabetes","status":"chronic","trackedLabs":["hba1c"]}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/medications", `{"medicine":"Metformin","conditionId":1}`, 201)
+	e = h.mustCall("GET", "/api/v1/members/1/conditions/1/overview", "", 200)
+	ov := data[ConditionOverview](t, e)
+	if len(ov.Labs) != 1 || len(ov.Medications) != 1 || len(ov.Records) != 0 {
+		t.Fatalf("overview = %+v", ov)
+	}
+	if status, e, _ := h.call("POST", "/api/v1/members/1/conditions", `{"name":"x","trackedLabs":{"a":1}}`); status != 400 || e.Error.Details["trackedLabs"] == nil {
+		t.Fatalf("bad tracked labs = %d %+v", status, e.Error)
+	}
+}
+
+func TestExpandDay(t *testing.T) {
+	day := func(s string) time.Time { d, _ := time.Parse(time.DateOnly, s); return d }
+	ip := func(n int) *int { return &n }
+	cases := []struct {
+		name  string
+		med   Med
+		on    string
+		slots []string
+		count int
+	}{
+		{"daily defaults", Med{Status: "active", ScheduleType: "daily"}, "2026-03-01", []string{"morning", "evening"}, 1},
+		{"stopped", Med{Status: "stopped", ScheduleType: "daily"}, "2026-03-01", nil, 0},
+		{"prn", Med{Status: "active", ScheduleType: "prn"}, "2026-03-01", nil, 0},
+		{"before start", Med{Status: "active", ScheduleType: "daily", StartDate: "2026-03-02"}, "2026-03-01", nil, 0},
+		{"after end", Med{Status: "active", ScheduleType: "daily", EndDate: "2026-02-28"}, "2026-03-01", nil, 0},
+		{"taper week 2", Med{Status: "active", ScheduleType: "taper", StartDate: "2026-03-01",
+			Schedule: Schedule{Slots: []string{"bedtime", "morning"}, DosesStart: ip(3)}}, "2026-03-09", []string{"morning", "bedtime"}, 2},
+		{"taper finished", Med{Status: "active", ScheduleType: "taper", StartDate: "2026-03-01",
+			Schedule: Schedule{DosesStart: ip(1)}}, "2026-03-08", nil, 0},
+		{"cycle on", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01",
+			Schedule: Schedule{Slots: []string{"noon"}, OnDays: ip(2), OffDays: ip(1)}}, "2026-03-04", []string{"noon"}, 1},
+		{"cycle off", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01",
+			Schedule: Schedule{OnDays: ip(2), OffDays: ip(1)}}, "2026-03-03", nil, 0},
+	}
+	for _, c := range cases {
+		doses := expandDay(c.med, day(c.on))
+		var slots []string
+		for _, d := range doses {
+			slots = append(slots, d.Slot)
+			if d.Count != c.count {
+				t.Errorf("%s: count %d, want %d", c.name, d.Count, c.count)
+			}
+		}
+		if strings.Join(slots, ",") != strings.Join(c.slots, ",") {
+			t.Errorf("%s: slots %v, want %v", c.name, slots, c.slots)
+		}
+	}
+	m := Med{Status: "active", ScheduleType: "daily", Schedule: Schedule{Slots: []string{"morning"}, SlotTimes: map[string]string{"morning": "07:15"}}}
+	if d := expandDay(m, day("2026-03-01")); len(d) != 1 || d[0].Time != "07:15" {
+		t.Errorf("slot time override = %+v", d)
+	}
+}
+
+func TestScheduleEndpoint(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/medications", `{"medicine":"Vitamin D","dosage":"1000 IU","schedule":{"slots":["breakfast"]}}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/medications", `{"medicine":"Paracetamol","scheduleType":"prn"}`, 201)
+	if status, e, _ := h.call("POST", "/api/v1/members/1/medications", `{"medicine":"x","schedule":{"slots":["midnight"]}}`); status != 400 || e.Error.Details["schedule"][0] != "Unknown slot midnight" {
+		t.Fatalf("bad slot = %d %+v", status, e.Error)
+	}
+	e := h.mustCall("GET", "/api/v1/members/1/schedule?date=2026-03-05", "", 200)
+	s := data[DaySchedule](t, e)
+	if s.Date != "2026-03-05" || len(s.Doses) != 1 || s.Doses[0].Medicine != "Vitamin D" || s.Doses[0].Time != "09:30" ||
+		len(s.PRN) != 1 || s.PRN[0].Medicine != "Paracetamol" {
+		t.Fatalf("schedule = %+v", s)
+	}
+	if status, _, _ := h.call("GET", "/api/v1/schedule?date=nope", ""); status != 400 {
+		t.Fatalf("bad date = %d", status)
+	}
+}
+
+func (h *harness) upload(path, name, content string) (int, envelope, string) {
+	h.t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, _ := mw.CreateFormFile("files", name)
+	fw.Write([]byte(content))
+	mw.Close()
+	req, _ := http.NewRequest("POST", h.srv.URL+path, &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+h.token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	var e envelope
+	json.Unmarshal(raw, &e)
+	return res.StatusCode, e, string(raw)
+}
+
+func TestAttachments(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/records", `{"recordDate":"2026-02-01","diagnosis":"Flu"}`, 201)
+
+	if status, _, _ := h.upload("/api/v1/records/9/attachments", "a.pdf", "x"); status != 404 {
+		t.Fatalf("missing record = %d", status)
+	}
+	status, e, raw := h.upload("/api/v1/records/1/attachments", "../scan 1.pdf", "%PDF-1.4 hello")
+	if status != 201 {
+		t.Fatalf("upload = %d %s", status, raw)
+	}
+	files := data[[]Attachment](t, e)
+	if len(files) != 1 || files[0].OriginalName != "scan 1.pdf" || files[0].Mime != "application/pdf" || files[0].Size != 14 {
+		t.Fatalf("attachment = %+v", files)
+	}
+	e = h.mustCall("GET", "/api/v1/members/1/records/1", "", 200)
+	if rec := data[map[string]any](t, e); len(rec["attachments"].([]any)) != 1 {
+		t.Fatalf("record attachments = %v", rec["attachments"])
+	}
+
+	req, _ := http.NewRequest("GET", h.srv.URL+"/api/v1/attachments/1?inline=1", nil)
+	req.Header.Set("Authorization", "Bearer "+h.token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if string(got) != "%PDF-1.4 hello" || res.Header.Get("Content-Disposition") != `inline; filename="scan 1.pdf"` {
+		t.Fatalf("download = %q %q", got, res.Header.Get("Content-Disposition"))
+	}
+
+	// Deleting the record removes the stored file too.
+	var key string
+	h.app.Health.DB.QueryRow(`SELECT storage_key FROM attachments`).Scan(&key)
+	if !strings.HasPrefix(key, "records/1/") || strings.Contains(key, "..") {
+		t.Fatalf("storage key = %q", key)
+	}
+	h.mustCall("DELETE", "/api/v1/members/1/records/1", "", 204)
+	if _, err := h.app.Health.Files.Head(t.Context(), key); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("file after record delete: %v", err)
+	}
+}
+
+func runJob(t *testing.T, h *harness, name string) string {
+	t.Helper()
+	ctx := t.Context()
+	id, err := h.app.Jobs.Add(ctx, name, Empty{}, jobs.SendOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.app.Jobs.Tick(ctx, jobs.TickOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	h.app.Jobs.Idle()
+	job, err := h.app.Jobs.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(job)
+	if !strings.Contains(string(b), `"state":"completed"`) {
+		t.Fatalf("%s = %s", name, b)
+	}
+	return string(b)
+}
+
+func TestReminderAndAppointmentJobs(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	// Due an hour ago and repeating weekly; one due tomorrow.
+	h.mustCall("POST", "/api/v1/reminders", `{"memberId":1,"title":"Refill inhaler","remindAt":"2026-03-01T11:00:00Z","repeat":"weekly"}`, 201)
+	h.mustCall("POST", "/api/v1/reminders", `{"title":"Renew insurance","remindAt":"2026-03-02T11:00:00Z"}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/appointments", `{"title":"Dentist","scheduledAt":"2026-03-02T09:00:00Z","location":"Clinic"}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/appointments", `{"title":"Far away","scheduledAt":"2026-04-02T09:00:00Z"}`, 201)
+
+	if out := runJob(t, h, JobReminderDispatch); !strings.Contains(out, `"output":{"sent":1}`) {
+		t.Fatalf("dispatch = %s", out)
+	}
+	e := h.mustCall("GET", "/api/v1/reminders/1", "", 200)
+	if r := data[map[string]any](t, e); r["remindAt"] != "2026-03-08T11:00:00.000Z" {
+		t.Fatalf("weekly reminder moved to %v", r["remindAt"])
+	}
+	if out := runJob(t, h, JobReminderDispatch); !strings.Contains(out, `"output":{"sent":0}`) {
+		t.Fatalf("second dispatch = %s", out)
+	}
+
+	if out := runJob(t, h, JobAppointmentReminders); !strings.Contains(out, `"output":{"sent":1}`) {
+		t.Fatalf("appointments = %s", out)
+	}
+	if out := runJob(t, h, JobAppointmentReminders); !strings.Contains(out, `"output":{"sent":0}`) {
+		t.Fatalf("appointments again = %s", out)
+	}
+	// Moving it makes it due again.
+	h.mustCall("PATCH", "/api/v1/members/1/appointments/1", `{"scheduledAt":"2026-03-02T10:00:00Z"}`, 200)
+	if out := runJob(t, h, JobAppointmentReminders); !strings.Contains(out, `"output":{"sent":1}`) {
+		t.Fatalf("moved appointment = %s", out)
+	}
+
+	e = h.mustCall("GET", "/api/v1/notifications", "", 200)
+	notes := data[[]Notification](t, e)
+	if len(notes) != 3 || notes[2].Title != "Ada: Refill inhaler" || *notes[2].Link != "/members/1" {
+		t.Fatalf("notifications = %+v", notes)
+	}
+	h.mustCall("POST", "/api/v1/notifications/1/read", "", 204)
+	e = h.mustCall("GET", "/api/v1/notifications/unread-count", "", 200)
+	if c := data[map[string]int](t, e); c["count"] != 2 {
+		t.Fatalf("unread = %v", c)
+	}
+	h.mustCall("POST", "/api/v1/notifications/read-all", "", 200)
+
+	e = h.mustCall("GET", "/api/v1/dashboard", "", 200)
+	d := data[Dashboard](t, e)
+	if len(d.Members) != 1 || len(d.UpcomingAppointment) != 1 || d.UnreadNotifications != 0 {
+		t.Fatalf("dashboard = %+v", d)
+	}
+}
+
+func TestBackups(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	e := h.mustCall("POST", "/api/v1/backups", "", 201)
+	b := data[Backup](t, e)
+	if b.Name != "health-20260301-120000.db" || b.Path != "backups/health-20260301-120000.db" || b.Size == 0 {
+		t.Fatalf("backup = %+v", b)
+	}
+	snap, _, err := storage.ReadAll(t.Context(), h.app.Health.Files, b.Path)
+	if err != nil || !bytes.HasPrefix(snap, []byte("SQLite format 3")) {
+		t.Fatalf("snapshot = %v %q", err, snap[:min(len(snap), 16)])
+	}
+	for i := range BackupKeep + 2 {
+		h.now = h.now.Add(time.Duration(i+1) * time.Hour)
+		runJob(t, h, JobDatabaseBackup)
+	}
+	e = h.mustCall("GET", "/api/v1/backups", "", 200)
+	if list := data[[]Backup](t, e); len(list) != BackupKeep || list[0].Name <= list[1].Name {
+		t.Fatalf("after prune: %d backups", len(list))
+	}
+
+	// Backups are admin-only.
+	if _, err := h.app.Auth.CreateUser(t.Context(), auth.CreateUserInput{Email: "bob@example.com", Password: "secret1"}, false); err != nil {
+		t.Fatal(err)
+	}
+	_, e, _ = h.call("POST", "/api/v1/auth/login", `{"email":"bob@example.com","password":"secret1"}`)
+	h.token = data[struct{ Token string }](t, e).Token
+	if status, _, _ := h.call("GET", "/api/v1/backups", ""); status != 403 {
+		t.Fatalf("non-admin backups = %d", status)
+	}
+	// …but the health data is shared by every account.
+	if e := h.mustCall("GET", "/api/v1/members", "", 200); len(data[[]any](t, e)) != 1 {
+		t.Fatal("second account does not see the family")
+	}
+}
+
+func TestParseHelpers(t *testing.T) {
+	for in, want := range map[string]any{"5.6": 5.6, "<0.5": 0.5, "1,200 cells": 1200.0, "-3": -3.0, "pale": nil, "": nil} {
+		if got := parseNumber(in); got != want {
+			t.Errorf("parseNumber(%q) = %v, want %v", in, got, want)
+		}
+	}
+	for in, want := range map[string][2]any{"4.0-5.6": {4.0, 5.6}, "4 – 5.6": {4.0, 5.6}, "<200": {nil, 200.0}, ">40": {40.0, nil}, "Up to 10": {nil, 10.0}, "neg": {nil, nil}} {
+		lo, hi := parseRefRange(in)
+		if lo != want[0] || hi != want[1] {
+			t.Errorf("parseRefRange(%q) = %v %v, want %v", in, lo, hi, want)
+		}
+	}
+	if got := safeName("../../etc/pass wd.PDF"); got != "pass_wd.PDF" {
+		t.Errorf("safeName = %q", got)
+	}
+}
