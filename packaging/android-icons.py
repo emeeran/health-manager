@@ -7,13 +7,16 @@ circle, squircle or rounded square, keeping only the centre 66dp for sure.
 `cargo tauri icon` scales the logo to the full 108dp, so the mask cut the
 stethoscope and folder off and the icon no longer read as the brand logo.
 
-This script fits the logo inside the safe zone on a transparent foreground
-(the white background is the ic_launcher_background colour), and draws the
-legacy square / round icons (Android 7 and older) as the logo on white.
+This script centres the logo on its smallest enclosing circle and scales that
+circle to just inside the safe zone, so the logo is as large as any mask
+allows, on a transparent foreground (the white background is the
+ic_launcher_background colour). It also draws the legacy square / round
+icons (Android 7 and older) as the logo on white.
 
 Usage (needs Pillow): uv run --with pillow packaging/android-icons.py
 """
 
+import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -30,12 +33,13 @@ DENSITIES = {
     "xxhdpi": (144, 324),
     "xxxhdpi": (192, 432),
 }
-# Share of the 108dp foreground the logo's square may span. The logo reaches
-# into its corners, so the square's diagonal (46dp x 1.41 = 65dp) must fit
-# the 66dp circle the strictest launcher mask leaves visible.
-FOREGROUND_SCALE = 46 / 108
-# Share of a legacy icon the logo spans, inside its white tile.
-LEGACY_SCALE = 0.78
+# Radius of the logo's enclosing circle, as a share of the icon's size. The
+# foreground's 66dp safe circle has radius 33/108; 32dp leaves a sliver of
+# white between the drawing and the strictest (circular) mask.
+FOREGROUND_RADIUS = 32 / 108
+# Legacy icons: inside a white circle (radius 0.5) or rounded square.
+LEGACY_ROUND_RADIUS = 0.44
+LEGACY_SQUARE_RADIUS = 0.47
 
 
 def trimmed_logo() -> Image.Image:
@@ -44,17 +48,54 @@ def trimmed_logo() -> Image.Image:
     return logo.crop(bbox) if bbox else logo
 
 
-def centred(logo: Image.Image, size: int, span: float) -> Image.Image:
-    """The logo scaled so its longer side is `span` of `size`, centred."""
-    box = round(size * span)
-    ratio = box / max(logo.size)
+def enclosing_circle(logo: Image.Image) -> tuple[float, float, float]:
+    """(cx, cy, r) of the smallest circle around the drawing's visible pixels.
+
+    The farthest point is always on the outline, so only each row's and
+    column's outermost pixels are tried; the centre is found by a coarse
+    then fine grid search (exact to a fraction of a pixel, plenty here).
+    """
+    alpha = logo.getchannel("A").point(lambda v: 255 if v > 40 else 0)
+    w, h = logo.size
+    px = alpha.load()
+    edge: set[tuple[int, int]] = set()
+    for y in range(h):
+        xs = [x for x in range(w) if px[x, y]]
+        if xs:
+            edge.update({(xs[0], y), (xs[-1], y)})
+    for x in range(w):
+        ys = [y for y in range(h) if px[x, y]]
+        if ys:
+            edge.update({(x, ys[0]), (x, ys[-1])})
+    points = [(x + 0.5, y + 0.5) for x, y in edge]
+
+    def radius(cx: float, cy: float) -> float:
+        return max(math.hypot(x - cx, y - cy) for x, y in points)
+
+    best = (w / 2, h / 2)
+    for step in (8.0, 2.0, 0.5):
+        cx0, cy0 = best
+        candidates = [
+            (cx0 + i * step, cy0 + j * step) for i in range(-6, 7) for j in range(-6, 7)
+        ]
+        best = min(candidates, key=lambda c: radius(*c))
+    return best[0], best[1], radius(*best)
+
+
+def centred(
+    logo: Image.Image, circle: tuple[float, float, float], size: int, radius: float
+) -> Image.Image:
+    """The logo scaled so its enclosing circle has `radius` (a share of
+    `size`), with that circle's centre at the canvas centre."""
+    cx, cy, r = circle
+    ratio = size * radius / r
     scaled = logo.resize(
         (max(1, round(logo.width * ratio)), max(1, round(logo.height * ratio))),
         Image.Resampling.LANCZOS,
     )
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     canvas.alpha_composite(
-        scaled, ((size - scaled.width) // 2, (size - scaled.height) // 2)
+        scaled, (round(size / 2 - cx * ratio), round(size / 2 - cy * ratio))
     )
     return canvas
 
@@ -76,18 +117,18 @@ def tile(size: int, round_icon: bool) -> Image.Image:
 
 def main() -> None:
     logo = trimmed_logo()
+    circle = enclosing_circle(logo)
     for density, (legacy, foreground) in DENSITIES.items():
         folder = RES / f"mipmap-{density}"
-        centred(logo, foreground, FOREGROUND_SCALE).save(
+        centred(logo, circle, foreground, FOREGROUND_RADIUS).save(
             folder / "ic_launcher_foreground.png", optimize=True
         )
-        # A circle's inscribed square is ~71% of it: shrink the logo to fit.
-        for name, round_icon, span in (
-            ("ic_launcher.png", False, LEGACY_SCALE),
-            ("ic_launcher_round.png", True, 0.66),
+        for name, round_icon, radius in (
+            ("ic_launcher.png", False, LEGACY_SQUARE_RADIUS),
+            ("ic_launcher_round.png", True, LEGACY_ROUND_RADIUS),
         ):
             icon = tile(legacy, round_icon)
-            icon.alpha_composite(centred(logo, legacy, span))
+            icon.alpha_composite(centred(logo, circle, legacy, radius))
             icon.save(folder / name, optimize=True)
         print(f"{density}: {legacy}px legacy, {foreground}px foreground")
 
