@@ -1,9 +1,9 @@
 import { cn } from "../../lib/utils";
 
 /**
- * Brand mark — the red stethoscope logo, served from /icons/icon.svg so the
- * favicon and the in-app logo stay one asset. Sits on a card-colored chip
- * because the artwork is red-on-transparent.
+ * Brand mark — "Heart H" (an H for Health with a heart crossbar), served
+ * from /icons/icon.svg so the favicon and the in-app logo stay one asset.
+ * Sits on a card-colored chip because the artwork is transparent.
  */
 export function AppLogo({ className }: { className?: string }) {
   return (
