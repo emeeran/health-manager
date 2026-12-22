@@ -1,5 +1,6 @@
 import { Settings as SettingsIcon } from "lucide-react";
 import { useState } from "react";
+import { AboutSection } from "../components/settings/about-section";
 import { DataSection } from "../components/settings/data-section";
 import { GeneralSection } from "../components/settings/general-section";
 import { HouseholdSection } from "../components/settings/household-section";
@@ -8,7 +9,7 @@ import { SyncSection } from "../components/settings/sync-section";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
 
-const TABS = ["general", "household", "sync", "data"] as const;
+const TABS = ["general", "household", "sync", "data", "about"] as const;
 
 type Tab = (typeof TABS)[number];
 
@@ -61,6 +62,7 @@ export default function Settings() {
         )}
         {tab === "sync" && <SyncSection />}
         {tab === "data" && <DataSection />}
+        {tab === "about" && <AboutSection />}
       </div>
     </div>
   );

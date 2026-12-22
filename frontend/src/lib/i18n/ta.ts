@@ -30,6 +30,7 @@ export const ta: Dictionary = {
       household: "குடும்பம்",
       data: "தரவு",
       sync: "ஒத்திசைவு",
+      about: "பற்றி",
     },
     general: {
       heading: "பொது",

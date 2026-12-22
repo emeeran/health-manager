@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { createReadStream, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -71,8 +72,24 @@ function ocrAssets(): Plugin {
   };
 }
 
+/** Short commit of the tree being built, for Settings → About ("" if none). */
+function gitCommit(): string {
+  try {
+    return execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
+  } catch {
+    return "";
+  }
+}
+
 export default defineConfig({
   plugins: [react(), ocrAssets()],
+  define: {
+    // package.json's version is synced from backend/pyproject.toml.
+    "import.meta.env.VITE_APP_VERSION": JSON.stringify(
+      JSON.parse(readFileSync("package.json", "utf8")).version,
+    ),
+    "import.meta.env.VITE_APP_COMMIT": JSON.stringify(gitCommit()),
+  },
   server: {
     proxy: {
       "/api": {

@@ -4,8 +4,9 @@
 The logo: a white writing pad with a stethoscope on it, on a solid dark
 teal background. This script writes or renders:
 
-- frontend/public/icons/icon.svg          favicon, PWA icon, in-app logo
-                                          (rounded dark-teal square)
+- frontend/src/assets/brand/logo.svg     in-app logo and favicon, bundled
+                                          under a content-hashed name
+- frontend/public/icons/icon.svg          PWA manifest icon (same artwork)
 - frontend/public/icons/icon-maskable.svg PWA maskable icon (full bleed,
                                           mark inside the 80% safe circle)
 - desktop/icons/*.png                     desktop app icons, from icon.svg
@@ -27,6 +28,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 ICONS = ROOT / "frontend/public/icons"
+BUNDLED = ROOT / "frontend/src/assets/brand/logo.svg"
 DESKTOP = ROOT / "desktop/icons"
 RES = ROOT / "desktop/gen/android/app/src/main/res"
 
@@ -210,6 +212,10 @@ def android() -> None:
 
 def main() -> None:
     (ICONS / "icon.svg").write_text(ICON_SVG)
+    # The in-app logo and favicon import this copy, so the build gives it a
+    # content-hashed /assets/ name: a changed logo can never be served stale.
+    BUNDLED.parent.mkdir(parents=True, exist_ok=True)
+    BUNDLED.write_text(ICON_SVG)
     (ICONS / "icon-maskable.svg").write_text(MASKABLE_SVG)
     for name, px in DESKTOP_SIZES.items():
         render(ICON_SVG, px).save(DESKTOP / name, optimize=True)

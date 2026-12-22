@@ -34,6 +34,7 @@ export const pt: Dictionary = {
       household: "Agregado",
       data: "Dados",
       sync: "Sincronizar",
+      about: "Sobre",
     },
     general: {
       heading: "Geral",

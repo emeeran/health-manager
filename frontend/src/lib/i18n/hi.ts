@@ -30,6 +30,7 @@ export const hi: Dictionary = {
       household: "परिवार",
       data: "डेटा",
       sync: "सिंक",
+      about: "परिचय",
     },
     general: {
       heading: "सामान्य",
