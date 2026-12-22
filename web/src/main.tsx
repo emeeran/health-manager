@@ -5,7 +5,7 @@ import App from "./App";
 // Tailwind before Vite sees it, so the fonts' relative url()s were never
 // emitted and production served index.html in their place.
 import "@fontsource-variable/inter";
-import "@groot/shell/index.css";
+import "./app.css";
 import { initTheme } from "@groot/shell/lib/theme";
 import { ShellQueryProvider, createShellQueryClient } from "@groot/shell/lib/query-client";
 
