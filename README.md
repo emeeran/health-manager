@@ -51,6 +51,18 @@ cd android && ./gradlew assembleDebug       # app/build/outputs/apk/debug/app-de
 Needs JDK 21 and the Android SDK (platform 37). Use `https://` for a server on the internet; plain
 `http://` works for a server on your home network.
 
+### Releasing the Android app
+
+`.github/workflows/android-release.yml` builds the APK, signs it and publishes a GitHub release.
+
+1. One time: add the repository secrets `ANDROID_KEYSTORE_BASE64` (`base64 -w0 health-manager-release.jks`),
+   `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` (the values in `signing.env`).
+2. Bump `VERSION_NAME` and `VERSION_CODE` in `mobile/android/version.properties` and merge.
+3. Push a matching tag (`git tag v2.4.1 && git push origin v2.4.1`), or run the workflow from the Actions tab
+   with the version.
+
+Keep the signing key safe: every update must be signed with it.
+
 ## Keeping up with the boilerplates
 
 Both boilerplates sync into this repo; only their own files change, app code is never touched.
