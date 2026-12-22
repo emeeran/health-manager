@@ -8,7 +8,7 @@ import { StatTile } from "@groot/ui/stat-tile";
 import { listRowClass } from "@groot/ui/list-row";
 import { PageLayout } from "@groot/shell/components/layout/PageLayout";
 import { useDashboard } from "../lib/health";
-import { age, formatDate, formatDateTime, humanize } from "../lib/format";
+import { age, formatDate, formatDateTime, humanize, recordTitle } from "../lib/format";
 import { DoseList } from "./Schedule";
 
 export function DashboardPage() {
@@ -117,7 +117,7 @@ export function DashboardPage() {
                     <Link to={`/members/${r.memberId}/records/${r.id}`} className={listRowClass}>
                       <Stethoscope className="size-4 text-muted-foreground" />
                       <span className="flex-1 truncate text-sm">
-                        {names.get(r.memberId)}: {r.title || r.diagnosis || humanize(r.recordType)}
+                        {names.get(r.memberId)}: {recordTitle(r)}
                       </span>
                       <span className="text-xs text-muted-foreground">{formatDate(r.recordDate)}</span>
                     </Link>

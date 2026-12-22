@@ -24,11 +24,9 @@ export function age(birthDate: string | null): string {
   return `${dayjs().diff(dayjs(birthDate), "month")} mo`;
 }
 
-export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
+/** A record's display name: its title, else its diagnosis, else its type. */
+export const recordTitle = (r: { title: string | null; diagnosis: string | null; recordType: string }) =>
+  r.title || r.diagnosis || humanize(r.recordType);
 
 export function today(): string {
   return dayjs().format("YYYY-MM-DD");

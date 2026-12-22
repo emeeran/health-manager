@@ -20,13 +20,11 @@ data class LoginState(
     val email: String = "",
     val password: String = "",
     val busy: Boolean = false,
-    /** null, [MISSING_FIELDS], or the server's message. */
+    /** Submitted with an empty field. */
+    val missingFields: Boolean = false,
+    /** The server's message. */
     val error: String? = null,
-) {
-    companion object {
-        const val MISSING_FIELDS = "missing"
-    }
-}
+)
 
 class LoginViewModel(private val api: HealthApi, private val sessions: SessionStore) : ViewModel() {
     private val _state = MutableStateFlow(LoginState())
@@ -39,20 +37,20 @@ class LoginViewModel(private val api: HealthApi, private val sessions: SessionSt
         }
     }
 
-    fun setServer(value: String) = _state.update { it.copy(server = value, error = null) }
+    fun setServer(value: String) = _state.update { it.copy(server = value, missingFields = false, error = null) }
 
-    fun setEmail(value: String) = _state.update { it.copy(email = value, error = null) }
+    fun setEmail(value: String) = _state.update { it.copy(email = value, missingFields = false, error = null) }
 
-    fun setPassword(value: String) = _state.update { it.copy(password = value, error = null) }
+    fun setPassword(value: String) = _state.update { it.copy(password = value, missingFields = false, error = null) }
 
     fun submit() {
         val s = _state.value
         if (s.busy) return
         if (s.server.isBlank() || s.email.isBlank() || s.password.isEmpty()) {
-            _state.update { it.copy(error = LoginState.MISSING_FIELDS) }
+            _state.update { it.copy(missingFields = true, error = null) }
             return
         }
-        _state.update { it.copy(busy = true, error = null) }
+        _state.update { it.copy(busy = true, missingFields = false, error = null) }
         viewModelScope.launch {
             try {
                 sessions.save(api.login(s.server, s.email, s.password))

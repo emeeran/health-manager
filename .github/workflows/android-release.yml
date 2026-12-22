@@ -64,12 +64,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          # Every secret this run can read, so a missing one can be told apart from a misnamed one.
-          # Only the names are printed, never the values.
-          ALL_SECRETS: ${{ toJSON(secrets) }}
         run: |
-          names=$(printf '%s' "$ALL_SECRETS" | jq -r 'keys - ["github_token"] | map("\"" + . + "\"") | join(", ")')
-          echo "Secrets this run can read: ${names:-none}"
           missing=""
           [ -n "$KEYSTORE" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
           [ -n "$STORE_PASSWORD" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
@@ -89,6 +84,7 @@ jobs:
 
       - uses: ./mobile/.github/actions/setup-android
 
+      # A run can start from any branch or tag, so test what's released.
       - name: Test and build the signed release APK
         working-directory: mobile/android
         env:
@@ -106,9 +102,7 @@ jobs:
           apk="$RUNNER_TEMP/health-manager-$VERSION.apk"
           cp "$src" "$apk"
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/cert.txt"
-          grep -q "Signer: certificate DN" "$RUNNER_TEMP/cert.txt" || { echo "::error::The APK isn't signed."; exit 1; }
-          (cd "$RUNNER_TEMP" && sha256sum "$(basename "$apk")" > SHA256SUMS.txt)
+          "$apksigner" verify --print-certs "$apk"
           echo "path=$apk" >> "$GITHUB_OUTPUT"
 
       - name: Publish the release
@@ -128,7 +122,7 @@ jobs:
           Uninstalling the old app deletes the records stored in it, so keep it until they're safe elsewhere.
           Needs Android 10 or later.
           EOF
-          gh release create "v$VERSION" "$APK" "$RUNNER_TEMP/SHA256SUMS.txt" \
+          gh release create "v$VERSION" "$APK" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Health Manager $VERSION (Android)" \

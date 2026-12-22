@@ -8,7 +8,8 @@ import { apiClient } from "@groot/shell/lib/api";
 import { useAction } from "@groot/shell/lib/feedback";
 import { PageLayout } from "@groot/shell/components/layout/PageLayout";
 import { HEALTH, useHealth } from "../lib/health";
-import { formatBytes, formatDateTime } from "../lib/format";
+import { formatBytes } from "@groot/shell/lib/utils";
+import { formatDateTime } from "../lib/format";
 import type { Backup } from "../lib/types";
 
 export function BackupsPage() {
@@ -43,7 +44,7 @@ export function BackupsPage() {
                 <DatabaseBackup className="size-4 text-muted-foreground" />
                 <span className="flex-1 text-sm">{b.name}</span>
                 <span className="text-xs text-muted-foreground">
-                  {formatBytes(b.size)} · {formatDateTime(b.createdAt)}
+                  {formatBytes(b.size, 1)} · {formatDateTime(b.createdAt)}
                 </span>
                 <a href={`/api/v1/storage/files/download?filePath=${encodeURIComponent(b.path)}`} aria-label="Download">
                   <Button variant="ghost" size="icon-sm" render={<span />}>

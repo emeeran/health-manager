@@ -16,7 +16,6 @@ import { ResourceSection } from "../components/ResourceSection";
 import {
   HEALTH,
   memberFields,
-  numericIds,
   providerFields,
   reminderFields,
   useMembers,
@@ -79,7 +78,6 @@ export function RemindersPage() {
         noun="reminder"
         path="/reminders"
         fields={reminderFields(members.data)}
-        toPayload={(p) => numericIds(p, "memberId")}
         icon={BellRing}
         render={(r) => (
           <div className={cn(r.done && "text-muted-foreground line-through")}>

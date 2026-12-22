@@ -39,7 +39,6 @@ import {
   labFields,
   medicationFields,
   memberFields,
-  numericIds,
   recordFields,
   useCareTeam,
   useConditions,
@@ -51,7 +50,7 @@ import {
   useTrends,
   vitalFields,
 } from "../lib/health";
-import { age, formatDate, formatDateTime, humanize, today, vitalValue } from "../lib/format";
+import { age, formatDate, formatDateTime, humanize, recordTitle, today, vitalValue } from "../lib/format";
 import type { Allergy, Appointment, Condition, HealthRecord, LabResult, Medication, Vital } from "../lib/types";
 import { DoseList } from "./Schedule";
 
@@ -162,10 +161,7 @@ export function MemberDetailPage() {
         title="Edit member"
         fields={memberFields}
         row={m as unknown as Record<string, unknown>}
-        onSubmit={async (p) => {
-          const r = await save.run(p);
-          if (!r.ok) throw r.reason === "failed" ? r.error : new Error("Not saved");
-        }}
+        action={save}
       />
     </PageLayout>
   );
@@ -331,10 +327,7 @@ function CareTeam({ memberId }: { memberId: number }) {
           { name: "providerId", label: "Provider", type: "select", required: true, options: (providers.data ?? []).map((p) => [String(p.id), p.name]) },
           { name: "uhid", label: "Patient id (UHID)", hint: "The hospital's id for this member" },
         ]}
-        onSubmit={async (p) => {
-          const r = await put.run(p);
-          if (!r.ok) throw r.reason === "failed" ? r.error : new Error("Not saved");
-        }}
+        action={put}
       />
     </section>
   );
@@ -348,12 +341,11 @@ function Records({ memberId }: { memberId: number }) {
       noun="record"
       path={`/members/${memberId}/records`}
       fields={recordFields(providers.data, conditions.data)}
-      toPayload={(p) => numericIds(p, "providerId", "conditionId")}
       icon={Stethoscope}
       empty="No visits or records yet"
       render={(r) => (
         <Link to={`/members/${memberId}/records/${r.id}`} className="block">
-          <span className="font-medium">{r.title || r.diagnosis || humanize(r.recordType)}</span>
+          <span className="font-medium">{recordTitle(r)}</span>
           <span className="ml-2 text-sm text-muted-foreground">
             {formatDate(r.recordDate)} · {humanize(r.recordType)}
             {r.doctorName && ` · ${r.doctorName}`}
@@ -398,7 +390,6 @@ function Medicines({ memberId }: { memberId: number }) {
       noun="medicine"
       path={`/members/${memberId}/medications`}
       fields={medicationFields(conditions.data)}
-      toPayload={(p) => numericIds(p, "conditionId")}
       icon={Pill}
       render={(x) => (
         <div>
@@ -529,7 +520,6 @@ function Appointments({ memberId }: { memberId: number }) {
       noun="appointment"
       path={`/members/${memberId}/appointments`}
       fields={appointmentFields(providers.data)}
-      toPayload={(p) => numericIds(p, "providerId")}
       icon={CalendarClock}
       render={(a) => (
         <div>

@@ -1,14 +1,13 @@
 package app
 
 // Views built across resources: lab trends, the condition page, the dose
-// schedule, upcoming appointments and the dashboard.
+// schedule and the dashboard.
 
 import (
 	"context"
 	"encoding/json"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -97,16 +96,6 @@ func (h *Health) labTrends(w http.ResponseWriter, r *http.Request, m map[string]
 	if err != nil {
 		return err
 	}
-	if q := r.URL.Query().Get("test"); q != "" {
-		k := testKey(q)
-		filtered := []TrendSeries{}
-		for _, s := range series {
-			if testKey(s.TestName) == k {
-				filtered = append(filtered, s)
-			}
-		}
-		series = filtered
-	}
 	return api.Send(w, series)
 }
 
@@ -128,12 +117,11 @@ func (h *Health) conditionOverview(w http.ResponseWriter, r *http.Request, m map
 	if err != nil {
 		return err
 	}
-	cid := strconv.FormatInt(id, 10)
 	ov := ConditionOverview{Condition: c, Labs: []TrendSeries{}}
-	if ov.Records, err = h.Records.List(ctx, mid, map[string]string{"conditionId": cid}); err != nil {
+	if ov.Records, err = h.Records.query(ctx, `member_id = ? AND condition_id = ?`, "", mid, id); err != nil {
 		return err
 	}
-	if ov.Medications, err = h.Medications.List(ctx, mid, map[string]string{"conditionId": cid}); err != nil {
+	if ov.Medications, err = h.Medications.query(ctx, `member_id = ? AND condition_id = ?`, "", mid, id); err != nil {
 		return err
 	}
 	var tracked []string
@@ -158,7 +146,7 @@ func (h *Health) conditionOverview(w http.ResponseWriter, r *http.Request, m map
 
 // activeMeds loads the active medications of the given members (all when nil).
 func (h *Health) activeMeds(ctx context.Context, memberID int64) ([]Med, error) {
-	q := `SELECT id, member_id, medicine, COALESCE(dosage, ''), COALESCE(dose_form, ''), status, schedule_type, schedule,
+	q := `SELECT id, member_id, medicine, COALESCE(dosage, ''), status, schedule_type, schedule,
 		COALESCE(start_date, ''), COALESCE(end_date, '') FROM medications WHERE status = 'active'`
 	args := []any{}
 	if memberID != 0 {
@@ -174,7 +162,7 @@ func (h *Health) activeMeds(ctx context.Context, memberID int64) ([]Med, error) 
 	for rows.Next() {
 		var m Med
 		var sched string
-		if err := rows.Scan(&m.ID, &m.MemberID, &m.Medicine, &m.Dosage, &m.DoseForm, &m.Status, &m.ScheduleType, &sched, &m.StartDate, &m.EndDate); err != nil {
+		if err := rows.Scan(&m.ID, &m.MemberID, &m.Medicine, &m.Dosage, &m.Status, &m.ScheduleType, &sched, &m.StartDate, &m.EndDate); err != nil {
 			return nil, err
 		}
 		m.Schedule, _ = parseSchedule(sched)
@@ -248,53 +236,6 @@ func (h *Health) schedule(w http.ResponseWriter, r *http.Request) error {
 	return api.Send(w, s)
 }
 
-// upcomingAppointments lists scheduled appointments from now to now+days.
-func (h *Health) upcomingAppointments(ctx context.Context, days int) ([]map[string]any, error) {
-	now := h.Now()
-	rows, err := h.DB.QueryContext(ctx, `SELECT id, member_id FROM appointments WHERE status = 'scheduled'
-		AND scheduled_at >= ? AND scheduled_at < ? ORDER BY scheduled_at, id`,
-		now.UnixMilli(), now.Add(time.Duration(days)*24*time.Hour).UnixMilli())
-	if err != nil {
-		return nil, err
-	}
-	type ref struct{ id, member int64 }
-	var refs []ref
-	for rows.Next() {
-		var x ref
-		if err := rows.Scan(&x.id, &x.member); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		refs = append(refs, x)
-	}
-	rows.Close()
-	out := []map[string]any{}
-	for _, x := range refs {
-		a, err := h.Appointments.Get(ctx, x.member, x.id)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, rows.Err()
-}
-
-func (h *Health) upcoming(w http.ResponseWriter, r *http.Request) error {
-	days := 30
-	if v := r.URL.Query().Get("days"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 366 {
-			return api.Invalid("days", "Between 1 and 366")
-		}
-		days = n
-	}
-	list, err := h.upcomingAppointments(r.Context(), days)
-	if err != nil {
-		return err
-	}
-	return api.Send(w, list)
-}
-
 // MemberSummary is a member's line on the dashboard.
 type MemberSummary struct {
 	Member            map[string]any `json:"member"`
@@ -317,11 +258,11 @@ type Dashboard struct {
 
 func (h *Health) dashboard(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	members, err := h.Members.List(ctx, 0, nil)
+	members, err := h.Members.List(ctx, 0)
 	if err != nil {
 		return err
 	}
-	d := Dashboard{Members: []MemberSummary{}, RecentRecords: []map[string]any{}, DueReminders: []map[string]any{}}
+	d := Dashboard{Members: []MemberSummary{}}
 	for _, m := range members {
 		s := MemberSummary{Member: m}
 		id := m["id"]
@@ -343,52 +284,17 @@ func (h *Health) dashboard(w http.ResponseWriter, r *http.Request) error {
 	if d.Today, err = h.daySchedule(ctx, 0, h.today()); err != nil {
 		return err
 	}
-	if d.UpcomingAppointment, err = h.upcomingAppointments(ctx, 14); err != nil {
+	now := h.Now()
+	if d.UpcomingAppointment, err = h.Appointments.query(ctx, `status = 'scheduled' AND scheduled_at >= ? AND scheduled_at < ?`,
+		"scheduled_at, id", now.UnixMilli(), now.Add(14*24*time.Hour).UnixMilli()); err != nil {
 		return err
 	}
 	endOfToday := time.Date(h.today().Year(), h.today().Month(), h.today().Day()+1, 0, 0, 0, 0, h.Loc).UnixMilli()
-	rows, err := h.DB.QueryContext(ctx, `SELECT id FROM reminders WHERE done = 0 AND remind_at < ? ORDER BY remind_at, id`, endOfToday)
-	if err != nil {
+	if d.DueReminders, err = h.Reminders.query(ctx, `done = 0 AND remind_at < ?`, "remind_at, id", endOfToday); err != nil {
 		return err
 	}
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	for _, id := range ids {
-		rem, err := h.Reminders.Get(ctx, 0, id)
-		if err != nil {
-			return err
-		}
-		d.DueReminders = append(d.DueReminders, rem)
-	}
-	rows, err = h.DB.QueryContext(ctx, `SELECT id, member_id FROM records ORDER BY record_date DESC, id DESC LIMIT 5`)
-	if err != nil {
+	if d.RecentRecords, err = h.Records.query(ctx, `1 = 1`, "record_date DESC, id DESC LIMIT 5"); err != nil {
 		return err
-	}
-	type ref struct{ id, member int64 }
-	var recent []ref
-	for rows.Next() {
-		var x ref
-		if err := rows.Scan(&x.id, &x.member); err != nil {
-			rows.Close()
-			return err
-		}
-		recent = append(recent, x)
-	}
-	rows.Close()
-	for _, x := range recent {
-		rec, err := h.Records.Get(ctx, x.member, x.id)
-		if err != nil {
-			return err
-		}
-		d.RecentRecords = append(d.RecentRecords, rec)
 	}
 	if err := h.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM notifications WHERE read_at IS NULL`).Scan(&d.UnreadNotifications); err != nil {
 		return err

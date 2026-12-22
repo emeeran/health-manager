@@ -39,10 +39,11 @@ class NotificationsViewModel(
     /** Calls the server, then applies [change] to the list on screen; a failure shows on the screen. */
     private fun update(call: suspend () -> Unit, change: (Notice) -> Notice) {
         viewModelScope.launch {
-            when (val result = load(sessions) { call() }) {
-                is Load.Ready -> (_notices.value as? Load.Ready)?.let { _notices.value = Load.Ready(it.value.map(change)) }
-                is Load.Failed -> _notices.value = result
-                Load.Loading -> Unit
+            val result = load(sessions) { call() }
+            if (result is Load.Failed) {
+                _notices.value = result
+            } else {
+                (_notices.value as? Load.Ready)?.let { _notices.value = Load.Ready(it.value.map(change)) }
             }
         }
     }

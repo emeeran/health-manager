@@ -108,9 +108,10 @@ fun LoginScreen(
                 keyboardActions = KeyboardActions(onDone = { onSubmit() }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (state.error != null) {
+            val message = if (state.missingFields) stringResource(R.string.login_missing) else state.error
+            if (message != null) {
                 Text(
-                    if (state.error == LoginState.MISSING_FIELDS) stringResource(R.string.login_missing) else state.error,
+                    message,
                     color = colors.error,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.fillMaxWidth(),
