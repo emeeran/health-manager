@@ -2,8 +2,8 @@
 /bin/
 
 # local state
-data/
-local/
+/data/
+/local/
 *.db
 *.db-shm
 *.db-wal
