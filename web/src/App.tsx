@@ -1,16 +1,25 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useEffect, type ReactNode } from "react";
 import { NuqsAdapter } from "nuqs/adapters/react-router";
-import { Briefcase, CheckSquare, HardDrive, Settings as SettingsIcon } from "lucide-react";
+import {
+  Bell,
+  BellRing,
+  Briefcase,
+  DatabaseBackup,
+  HardDrive,
+  HeartPulse,
+  Hospital,
+  House,
+  Pill,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  Stethoscope,
+  Users,
+} from "lucide-react";
 import { useAuthStore } from "@groot/shell/store/auth";
 import { ProtectedRoute } from "@groot/shell/components/ProtectedRoute";
 import { Layout } from "@groot/shell/components/Layout";
-import {
-  type NavDestination,
-  type ShellConfig,
-  ShellProvider,
-} from "@groot/shell/lib/shell-config";
-import { Todos } from "./pages/todo/Todos";
+import { type NavDestination, type ShellConfig, ShellProvider } from "@groot/shell/lib/shell-config";
 import { Storage } from "@groot/shell/pages/storage/Storage";
 import { Jobs, JobDetail } from "@groot/jobs/client";
 import { Settings } from "@groot/shell/pages/settings/Settings";
@@ -19,15 +28,28 @@ import { Setup } from "@groot/shell/pages/auth/Setup";
 import { Consent } from "@groot/shell/pages/oauth/Consent";
 import { GrootUIProvider } from "@groot/ui/provider";
 import { APP_NAME } from "./lib/app";
+import { DashboardPage } from "./pages/Dashboard";
+import { MembersPage, NotificationsPage, ProvidersPage, RemindersPage } from "./pages/Lists";
+import { MemberDetailPage } from "./pages/MemberDetail";
+import { RecordDetailPage } from "./pages/RecordDetail";
+import { ConditionDetailPage } from "./pages/ConditionDetail";
+import { SchedulePage } from "./pages/Schedule";
+import { BackupsPage } from "./pages/Backups";
 
 /**
  * Every page that has a place in the navigation, declared once: each entry
  * becomes a route and a sidebar (`primary`), account-menu and ⌘K entry.
  */
 const PAGES: Array<NavDestination & { element: ReactNode; path?: string }> = [
-  { label: "Todos", icon: CheckSquare, to: "/todos", primary: true, element: <Todos /> },
+  { label: "Home", icon: House, to: "/home", primary: true, element: <DashboardPage /> },
+  { label: "Members", icon: Users, to: "/members", primary: true, element: <MembersPage /> },
+  { label: "Medicines", icon: Pill, to: "/schedule", primary: true, element: <SchedulePage /> },
+  { label: "Providers", icon: Hospital, to: "/providers", primary: true, element: <ProvidersPage /> },
+  { label: "Reminders", icon: BellRing, to: "/reminders", primary: true, element: <RemindersPage /> },
+  { label: "Notifications", icon: Bell, to: "/notifications", primary: true, element: <NotificationsPage /> },
   { label: "Storage", icon: HardDrive, to: "/storage", element: <Storage /> },
-  // The jobs API is admin-only; the server refuses other sessions with 403.
+  // Admin-only pages; their APIs refuse other sessions with 403.
+  { label: "Backups", icon: DatabaseBackup, to: "/backups", adminOnly: true, element: <BackupsPage /> },
   { label: "Jobs", icon: Briefcase, to: "/jobs", adminOnly: true, element: <Jobs /> },
   {
     label: "Settings",
@@ -41,7 +63,19 @@ const PAGES: Array<NavDestination & { element: ReactNode; path?: string }> = [
   },
 ];
 
-const SHELL_CONFIG: ShellConfig = { nav: PAGES, brand: { label: APP_NAME } };
+const SHELL_CONFIG: ShellConfig = {
+  nav: PAGES,
+  brand: { label: APP_NAME, icon: HeartPulse, to: "/home" },
+  login: {
+    tagline: "Your family's health records, in one private place",
+    description: "Self-hosted: visits, medicines, labs and appointments stay on your own server.",
+    features: [
+      { icon: Stethoscope, title: "Every visit", desc: "Records, prescriptions and scans for each family member." },
+      { icon: Pill, title: "Medicine schedule", desc: "Daily, as-needed, taper and cycle regimens." },
+      { icon: ShieldCheck, title: "Private", desc: "One binary, one SQLite file, on hardware you control." },
+    ],
+  },
+};
 
 function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
@@ -75,15 +109,14 @@ function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route index element={<Navigate to="/todos" replace />} />
+                <Route index element={<Navigate to="/home" replace />} />
                 {PAGES.map((page) => (
                   <Route
                     key={page.to}
                     path={page.path ?? page.to}
                     element={
-                      // A page marked `adminOnly` is not for every signed-in account.
                       page.adminOnly ? (
-                        <ProtectedRoute adminOnly fallback="/todos">
+                        <ProtectedRoute adminOnly fallback="/home">
                           {page.element}
                         </ProtectedRoute>
                       ) : (
@@ -92,10 +125,13 @@ function App() {
                     }
                   />
                 ))}
+                <Route path="members/:memberId" element={<MemberDetailPage />} />
+                <Route path="members/:memberId/records/:recordId" element={<RecordDetailPage />} />
+                <Route path="members/:memberId/conditions/:conditionId" element={<ConditionDetailPage />} />
                 <Route
                   path="jobs/:jobId"
                   element={
-                    <ProtectedRoute adminOnly fallback="/todos">
+                    <ProtectedRoute adminOnly fallback="/home">
                       <JobDetail />
                     </ProtectedRoute>
                   }
