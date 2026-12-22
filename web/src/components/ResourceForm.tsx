@@ -1,25 +1,26 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@groot/ui/button";
 import { Input } from "@groot/ui/input";
 import { Textarea } from "@groot/ui/textarea";
 import { Label } from "@groot/ui/label";
+import { Checkbox } from "@groot/ui/checkbox";
 import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@groot/ui/dialog";
 import { ApiError } from "@groot/shell/lib/api";
+import type { Action } from "@groot/shell/lib/feedback";
 import { cn } from "@groot/ui/lib/utils";
 import { fromLocalInput, humanize, toLocalInput } from "../lib/format";
 
 /**
  * One form field. `name` is the wire field (app/resources.go). Values are
  * edited as strings and converted on submit: empty -> null, numbers parsed,
- * datetimes to ISO, lists split on commas.
+ * datetimes to ISO, lists split on commas, numeric selects (ids) to numbers.
  */
 export interface FieldSpec {
   name: string;
@@ -28,6 +29,8 @@ export interface FieldSpec {
   required?: boolean;
   /** select: values (labels humanized) or [value, label] pairs. */
   options?: Array<string | [string, string]>;
+  /** select: send the value as a number (row ids). */
+  numeric?: boolean;
   placeholder?: string;
   hint?: string;
   /** Spans both columns on wide screens. */
@@ -79,7 +82,7 @@ function toPayload(fields: FieldSpec[], values: Values, row?: Record<string, unk
         break;
       }
       default:
-        out[f.name] = s === "" ? null : s;
+        out[f.name] = s === "" ? null : f.numeric ? Number(s) : s;
     }
     // A new row leaves unset fields to the server's defaults.
     if (!row && out[f.name] === null) delete out[f.name];
@@ -122,12 +125,7 @@ function FieldInput({
     case "checkbox":
       return (
         <label className="flex h-9 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={value === "true"}
-            onChange={(e) => onChange(e.target.checked ? "true" : "")}
-          />
+          <Checkbox checked={value === "true"} onCheckedChange={(on) => onChange(on ? "true" : "")} />
           {field.placeholder ?? "Yes"}
         </label>
       );
@@ -176,31 +174,26 @@ export function ResourceForm({
   open,
   onOpenChange,
   title,
-  description,
   fields,
   row,
-  onSubmit,
-  extra,
+  action,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
   fields: FieldSpec[];
   /** The row being edited; undefined to create. */
   row?: Record<string, unknown>;
-  /** Resolves when saved; rejects with the ApiError to show field messages. */
-  onSubmit: (payload: Record<string, unknown>) => Promise<unknown>;
-  extra?: ReactNode;
+  /** Saves the payload; a failed run's ApiError shows its field messages. */
+  action: Action<Record<string, unknown>, unknown>;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        {open && <FormBody fields={fields} row={row} onSubmit={onSubmit} onDone={() => onOpenChange(false)} extra={extra} />}
+        {open && <FormBody fields={fields} row={row} action={action} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
@@ -209,15 +202,13 @@ export function ResourceForm({
 function FormBody({
   fields,
   row,
-  onSubmit,
+  action,
   onDone,
-  extra,
 }: {
   fields: FieldSpec[];
   row?: Record<string, unknown>;
-  onSubmit: (payload: Record<string, unknown>) => Promise<unknown>;
+  action: Action<Record<string, unknown>, unknown>;
   onDone: () => void;
-  extra?: ReactNode;
 }) {
   const [values, setValues] = useState(() => toForm(fields, row));
   const [errors, setErrors] = useState<Record<string, string[]>>({});
@@ -240,7 +231,8 @@ function FormBody({
     setErrors({});
     setFormError("");
     try {
-      await onSubmit(toPayload(fields, values, row));
+      const r = await action.run(toPayload(fields, values, row));
+      if (!r.ok) throw r.reason === "failed" ? r.error : new Error("Not saved");
       onDone();
     } catch (err) {
       if (err instanceof ApiError && err.details && typeof err.details === "object") {
@@ -277,7 +269,6 @@ function FormBody({
             </div>
           ))}
       </DialogBody>
-      {extra}
       {formError && !Object.keys(errors).length && <p className="text-sm text-destructive">{formError}</p>}
       <Button className="w-full" type="submit" size="lg" disabled={busy}>
         {busy && <Loader2 className="size-4 animate-spin" />}

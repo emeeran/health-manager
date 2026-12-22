@@ -6,15 +6,13 @@ package app
 //
 //   - daily: fixed slots, one dose each.
 //   - prn:   no scheduled doses (listed separately, never due).
-//   - taper: the dose count steps down over time; a finished taper (0)
-//     drops out of the schedule.
+//   - taper: one dose per slot for the first week, then none.
 //   - cycle: on/off blocks (21 on / 7 off); off days have no doses.
 
 import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strconv"
 	"time"
 )
 
@@ -30,14 +28,7 @@ var defaultSlots = []string{"morning", "evening"}
 
 // Schedule is a medication's schedule JSON.
 type Schedule struct {
-	Slots         []string          `json:"slots,omitempty"`
-	SlotTimes     map[string]string `json:"slotTimes,omitempty"`
-	DosesStart    *int              `json:"dosesStart,omitempty"`    // taper: doses per slot on the start date
-	Step          *int              `json:"step,omitempty"`          // taper: change per step (-1)
-	StepEveryDays *int              `json:"stepEveryDays,omitempty"` // taper: days per step (7)
-	Floor         *int              `json:"floor,omitempty"`         // taper: never below (0)
-	OnDays        *int              `json:"onDays,omitempty"`        // cycle (21)
-	OffDays       *int              `json:"offDays,omitempty"`       // cycle (7)
+	Slots []string `json:"slots,omitempty"`
 }
 
 func parseSchedule(s string) (Schedule, error) {
@@ -53,22 +44,7 @@ func parseSchedule(s string) (Schedule, error) {
 			return sc, errors.New("Unknown slot " + slot)
 		}
 	}
-	for slot, at := range sc.SlotTimes {
-		if !slices.Contains(slotOrder, slot) {
-			return sc, errors.New("Unknown slot " + slot)
-		}
-		if _, err := time.Parse("15:04", at); err != nil {
-			return sc, errors.New("Slot times are HH:MM")
-		}
-	}
 	return sc, nil
-}
-
-func intOr(p *int, def int) int {
-	if p == nil {
-		return def
-	}
-	return *p
 }
 
 // Med is what dosing needs from a medication row.
@@ -77,7 +53,6 @@ type Med struct {
 	MemberID     int64
 	Medicine     string
 	Dosage       string
-	DoseForm     string
 	Status       string
 	ScheduleType string
 	Schedule     Schedule
@@ -94,15 +69,16 @@ type Dose struct {
 	Slot         string  `json:"slot"`
 	Time         string  `json:"time"` // HH:MM
 	Count        int     `json:"count"`
-	Note         *string `json:"note"`
+	Note         *string `json:"note"` // always null; kept for clients
 }
 
 func days(from, to time.Time) int {
 	return int(to.Sub(from).Hours() / 24)
 }
 
-// dayCount is the dose count per slot on day; -1 for a cycle off day.
-func dayCount(m Med, day time.Time) int {
+// due reports whether m has doses on day: a taper runs its first week, a
+// cycle is 21 days on, 7 off.
+func due(m Med, day time.Time) bool {
 	start := day
 	if t, err := time.Parse(time.DateOnly, m.StartDate); err == nil {
 		start = t
@@ -110,18 +86,11 @@ func dayCount(m Med, day time.Time) int {
 	since := max(days(start, day), 0)
 	switch m.ScheduleType {
 	case "taper":
-		every := max(intOr(m.Schedule.StepEveryDays, 7), 1)
-		count := intOr(m.Schedule.DosesStart, 1) + intOr(m.Schedule.Step, -1)*(since/every)
-		return max(count, intOr(m.Schedule.Floor, 0))
+		return since < 7
 	case "cycle":
-		on := max(intOr(m.Schedule.OnDays, 21), 1)
-		off := max(intOr(m.Schedule.OffDays, 7), 0)
-		if since%(on+off) < on {
-			return 1
-		}
-		return -1
+		return since%28 < 21
 	}
-	return 1
+	return true
 }
 
 // expandDay lists m's doses due on day (a date at midnight UTC).
@@ -133,8 +102,7 @@ func expandDay(m Med, day time.Time) []Dose {
 	if m.StartDate != "" && ds < m.StartDate || m.EndDate != "" && ds > m.EndDate {
 		return nil
 	}
-	count := dayCount(m, day)
-	if count <= 0 {
+	if !due(m, day) {
 		return nil
 	}
 	slots := m.Schedule.Slots
@@ -146,17 +114,9 @@ func expandDay(m Med, day time.Time) []Dose {
 		if !slices.Contains(slots, slot) {
 			continue
 		}
-		at := slotTimes[slot]
-		if t, ok := m.Schedule.SlotTimes[slot]; ok {
-			at = t
-		}
-		d := Dose{MedicationID: m.ID, MemberID: m.MemberID, Medicine: m.Medicine, Slot: slot, Time: at, Count: count}
+		d := Dose{MedicationID: m.ID, MemberID: m.MemberID, Medicine: m.Medicine, Slot: slot, Time: slotTimes[slot], Count: 1}
 		if m.Dosage != "" {
 			d.Dosage = &m.Dosage
-		}
-		if m.ScheduleType == "taper" && count > 1 {
-			note := "taper: " + strconv.Itoa(count) + " now"
-			d.Note = &note
 		}
 		out = append(out, d)
 	}

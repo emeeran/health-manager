@@ -29,7 +29,6 @@ internal fun parseMember(o: JSONObject) = Member(
 )
 
 internal fun parseDose(o: JSONObject) = Dose(
-    medicationId = o.getLong("medicationId"),
     memberId = o.getLong("memberId"),
     medicine = o.text("medicine"),
     dosage = o.str("dosage"),
@@ -48,7 +47,6 @@ internal fun parseDashboard(o: JSONObject): Dashboard {
                 activeConditions = it.optInt("activeConditions"),
                 activeMedications = it.optInt("activeMedications"),
                 allergies = it.optInt("allergies"),
-                lastVisit = it.str("lastVisit"),
                 abnormalLabs = it.optInt("abnormalLabs"),
             )
         },
@@ -56,13 +54,13 @@ internal fun parseDashboard(o: JSONObject): Dashboard {
         doses = today.optJSONArray("doses").list(::parseDose),
         prn = today.optJSONArray("prn").list(::parseDose),
         appointments = o.optJSONArray("upcomingAppointments").list {
-            Appointment(it.getLong("id"), it.getLong("memberId"), it.text("title"), it.text("scheduledAt"), it.str("location"))
+            Appointment(it.getLong("memberId"), it.text("title"), it.text("scheduledAt"), it.str("location"))
         },
         dueReminders = o.optJSONArray("dueReminders").list {
-            Reminder(it.getLong("id"), it.longOrNull("memberId"), it.text("title"), it.text("remindAt"))
+            Reminder(it.longOrNull("memberId"), it.text("title"), it.text("remindAt"))
         },
         recentRecords = o.optJSONArray("recentRecords").list {
-            RecordSummary(it.getLong("id"), it.getLong("memberId"), it.text("title"), it.text("recordType"), it.text("recordDate"))
+            RecordSummary(it.getLong("memberId"), it.text("title"), it.text("recordType"), it.text("recordDate"))
         },
         unreadNotifications = o.optInt("unreadNotifications"),
     )

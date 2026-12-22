@@ -13,7 +13,7 @@ import { PageLayout } from "@groot/shell/components/layout/PageLayout";
 import { ResourceForm } from "../components/ResourceForm";
 import { TrendChart } from "../components/TrendChart";
 import { HEALTH, conditionFields, crud, useConditionOverview, useMember } from "../lib/health";
-import { formatDate, humanize } from "../lib/format";
+import { formatDate, humanize, recordTitle } from "../lib/format";
 import { MemberCrumbs } from "./MemberDetail";
 
 export function ConditionDetailPage() {
@@ -117,7 +117,7 @@ export function ConditionDetailPage() {
                   <li key={r.id}>
                     <Link to={`/members/${memberId}/records/${r.id}`} className={listRowClass}>
                       <Stethoscope className="size-4 text-muted-foreground" />
-                      <span className="flex-1 truncate text-sm">{r.title || r.diagnosis || humanize(r.recordType)}</span>
+                      <span className="flex-1 truncate text-sm">{recordTitle(r)}</span>
                       <span className="text-xs text-muted-foreground">{formatDate(r.recordDate)}</span>
                     </Link>
                   </li>
@@ -134,10 +134,7 @@ export function ConditionDetailPage() {
         title="Edit condition"
         fields={conditionFields}
         row={c as unknown as Record<string, unknown>}
-        onSubmit={async (p) => {
-          const r = await save.run(p);
-          if (!r.ok) throw r.reason === "failed" ? r.error : new Error("Not saved");
-        }}
+        action={save}
       />
     </PageLayout>
   );
