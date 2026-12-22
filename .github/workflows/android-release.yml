@@ -64,7 +64,12 @@ jobs:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Every secret this run can read, so a missing one can be told apart from a misnamed one.
+          # Only the names are printed, never the values.
+          ALL_SECRETS: ${{ toJSON(secrets) }}
         run: |
+          names=$(printf '%s' "$ALL_SECRETS" | jq -r 'keys - ["github_token"] | map("\"" + . + "\"") | join(", ")')
+          echo "Secrets this run can read: ${names:-none}"
           missing=""
           [ -n "$KEYSTORE" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
           [ -n "$STORE_PASSWORD" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
