@@ -154,23 +154,30 @@ export function MedicationManager({
           No active medicines for this member.
         </p>
       ) : (
+        // overflow-x-auto is only a fallback for very narrow windows: the
+        // columns wrap so the table fits the page without scrolling.
         <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-sm">
           {/* The v1-style schedule table: one row per medicine, one column
-              per dose time, editable in place. */}
+              per dose time, editable in place. The dose form badge sits
+              beside the name rather than in a column of its own. */}
           <table className="w-full text-xs" aria-label="Medicine schedule">
             <thead>
-              <tr className="border-b border-border text-left uppercase tracking-wider text-muted-foreground">
-                <th className="px-3 py-2 font-semibold">Type</th>
+              <tr className="border-b border-border text-left align-bottom uppercase leading-tight tracking-wide text-muted-foreground">
                 <th className="px-3 py-2 font-semibold">Medicine</th>
                 {slots.map((slot) => (
-                  <th key={slot} className="px-2 py-2 font-semibold">
+                  <th
+                    key={slot}
+                    className="px-1.5 py-2 text-center font-semibold"
+                  >
                     {SLOT_LABELS[slot]}
                   </th>
                 ))}
-                <th className="px-2 py-2 font-semibold">Food</th>
-                <th className="px-2 py-2 font-semibold">Duration</th>
-                <th className="px-3 py-2 font-semibold">Rx by</th>
-                <th className="px-3 py-2 font-semibold" aria-label="Actions" />
+                <th className="px-1.5 py-2 font-semibold">Food</th>
+                <th className="px-1.5 py-2 font-semibold">Duration</th>
+                <th className="hidden px-1.5 py-2 font-semibold xl:table-cell">
+                  Rx by
+                </th>
+                <th className="px-1 py-2 font-semibold" aria-label="Actions" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -458,22 +465,26 @@ function MedicationRow({
 
   return (
     <tr>
-      <td className="px-3 py-2">
-        <span
-          className={cn(
-            "rounded-full px-2 py-0.5 font-medium",
-            doseFormClass(medication.dose_form),
+      <td className="min-w-[10rem] px-3 py-2">
+        <p className="flex items-start gap-1.5 text-sm font-semibold uppercase">
+          {medication.dose_form && (
+            <span
+              className={cn(
+                "mt-px shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium normal-case leading-none",
+                doseFormClass(medication.dose_form),
+              )}
+            >
+              {medication.dose_form}
+            </span>
           )}
-        >
-          {medication.dose_form ?? "—"}
-        </span>
-      </td>
-      <td className="min-w-0 px-3 py-2">
-        <p className="truncate text-sm font-semibold uppercase">
-          {medication.medicine}
+          <span className="break-words">{medication.medicine}</span>
         </p>
         <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
           {medication.dosage && <span>{medication.dosage}</span>}
+          {/* Narrower screens drop the Rx by column: show it here. */}
+          {medication.provider_name && (
+            <span className="xl:hidden">· {medication.provider_name}</span>
+          )}
           {medication.status === "active" && (
             <RefillBadge daysRemaining={medication.days_remaining} />
           )}
@@ -504,7 +515,7 @@ function MedicationRow({
       {slots.map((slot) => (
         <td
           key={slot}
-          className="whitespace-nowrap px-2 py-2 text-center font-mono font-medium tabular-nums"
+          className="whitespace-nowrap px-1.5 py-2 text-center font-mono font-medium tabular-nums"
         >
           {medication.schedule_json?.slots?.includes(slot) ? (
             medicationSlotTime(medication, slot)
@@ -513,23 +524,17 @@ function MedicationRow({
           )}
         </td>
       ))}
-      <td
-        className="max-w-[8rem] truncate px-2 py-2 text-muted-foreground"
-        title={medication.timing ?? undefined}
-      >
+      <td className="max-w-[7rem] break-words px-1.5 py-2 text-muted-foreground">
         {medication.timing || "—"}
       </td>
-      <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
+      <td className="min-w-[4.5rem] px-1.5 py-2 text-muted-foreground">
         {medicationDurationLabel(medication)}
       </td>
-      <td
-        className="max-w-[10rem] truncate px-3 py-2 text-muted-foreground"
-        title={medication.provider_name ?? undefined}
-      >
+      <td className="hidden max-w-[8rem] break-words px-1.5 py-2 text-muted-foreground xl:table-cell">
         {medication.provider_name || "—"}
       </td>
-      <td className="px-3 py-2">
-        <div className="flex items-center justify-end gap-1">
+      <td className="px-1 py-2">
+        <div className="flex items-center justify-end">
           {error && (
             <span role="alert" className="text-xs text-danger">
               {error}
