@@ -1,0 +1,8 @@
+{
+  "boilerplate": {
+    "name": "groot-mobile-app",
+    "repo": "https://github.com/AshikNesin/groot-mobile-app"
+  },
+  "last_sync": { "commit": "55125ff", "date": "2026-12-22T13:39:42Z" },
+  "additional_exclusions": ["ios/**", ".github/actions/setup-ios/**", ".swiftlint.yml", "scripts/size/ios-size.sh", "scripts/release/release-internal-ios.sh", ".github/workflows/**", ".github/dependabot.yml", ".github/pull_request_template.md"]
+}

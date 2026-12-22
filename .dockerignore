@@ -1,0 +1,6 @@
+bin
+data
+*.db
+.git
+web/node_modules
+web/dist
