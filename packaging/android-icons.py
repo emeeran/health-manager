@@ -75,9 +75,7 @@ def enclosing_circle(logo: Image.Image) -> tuple[float, float, float]:
     best = (w / 2, h / 2)
     for step in (8.0, 2.0, 0.5):
         cx0, cy0 = best
-        candidates = [
-            (cx0 + i * step, cy0 + j * step) for i in range(-6, 7) for j in range(-6, 7)
-        ]
+        candidates = [(cx0 + i * step, cy0 + j * step) for i in range(-6, 7) for j in range(-6, 7)]
         best = min(candidates, key=lambda c: radius(*c))
     return best[0], best[1], radius(*best)
 
@@ -94,9 +92,7 @@ def centred(
         Image.Resampling.LANCZOS,
     )
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    canvas.alpha_composite(
-        scaled, (round(size / 2 - cx * ratio), round(size / 2 - cy * ratio))
-    )
+    canvas.alpha_composite(scaled, (round(size / 2 - cx * ratio), round(size / 2 - cy * ratio)))
     return canvas
 
 
