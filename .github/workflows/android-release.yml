@@ -1,0 +1,129 @@
+# App-owned. Builds the Android app, signs it with the release key, and publishes a GitHub release
+# with the APK. Run it by pushing a tag (git tag v2.4.1 && git push origin v2.4.1), or from the
+# Actions tab with "Run workflow" and the version to release.
+#
+# The tag must match VERSION_NAME in mobile/android/version.properties (v2.4.0 ↔ 2.4.0).
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   ANDROID_KEYSTORE_BASE64   the .jks file, base64-encoded (base64 -w0 health-manager-release.jks)
+#   ANDROID_KEYSTORE_PASSWORD RELEASE_STORE_PASSWORD from signing.env
+#   ANDROID_KEY_ALIAS         RELEASE_KEY_ALIAS from signing.env
+#   ANDROID_KEY_PASSWORD      RELEASE_KEY_PASSWORD from signing.env
+name: Android Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. 2.4.0 (must match VERSION_NAME). Tags the selected branch's commit."
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Work out the version and check it matches the app
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="${INPUT_VERSION#v}"
+          fi
+          app_version=$(sed -n 's/^VERSION_NAME=//p' mobile/android/version.properties)
+          app_code=$(sed -n 's/^VERSION_CODE=//p' mobile/android/version.properties)
+          if [ "$version" != "$app_version" ]; then
+            echo "::error::Release v$version doesn't match VERSION_NAME=$app_version in mobile/android/version.properties. Bump it first."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$app_code" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version (versionCode $app_code)"
+
+      - name: Check the signing secrets are set
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KEYSTORE" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$STORE_PASSWORD" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
+          [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing (see the top of this workflow)."
+            exit 1
+          fi
+
+      - name: Restore the keystore
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - uses: ./mobile/.github/actions/setup-android
+
+      - name: Test and build the signed release APK
+        working-directory: mobile/android
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew testDebugUnitTest assembleRelease --console=plain
+
+      - name: Verify the signature
+        id: apk
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          src=mobile/android/app/build/outputs/apk/release/app-release.apk
+          apk="$RUNNER_TEMP/health-manager-$VERSION.apk"
+          cp "$src" "$apk"
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/cert.txt"
+          grep -q "Signer: certificate DN" "$RUNNER_TEMP/cert.txt" || { echo "::error::The APK isn't signed."; exit 1; }
+          (cd "$RUNNER_TEMP" && sha256sum "$(basename "$apk")" > SHA256SUMS.txt)
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+          APK: ${{ steps.apk.outputs.path }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          Health Manager $VERSION for Android (versionCode $CODE).
+
+          **Install:** download the APK on your phone and open it; Android will ask you to allow installs from this source.
+          Then sign in with your Health Manager server's address and your web account.
+
+          It's a separate app from the old 2.3.1 app (\`com.healthmanager.android\`): after installing it, uninstall the old one.
+          Needs Android 10 or later.
+          EOF
+          gh release create "v$VERSION" "$APK" "$RUNNER_TEMP/SHA256SUMS.txt" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Health Manager $VERSION (Android)" \
+            --notes-file "$RUNNER_TEMP/notes.md"
