@@ -1,8 +1,6 @@
 package groot.mobile.feature.login
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -26,8 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -38,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import groot.kit.startup.ReportFullyDrawn
 import groot.kit.theme.S
 import groot.mobile.R
+import groot.mobile.ui.components.BrandLogo
 
 @Composable
 fun LoginRoute(viewModel: LoginViewModel) {
@@ -71,20 +67,7 @@ fun LoginScreen(
             verticalArrangement = Arrangement.spacedBy(S.md, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                Modifier
-                    .size(S.appIcon)
-                    .clip(RoundedCornerShape(S.cornerRadius))
-                    .background(colors.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_launcher_foreground),
-                    contentDescription = null,
-                    tint = colors.onPrimary,
-                    modifier = Modifier.size(S.appIcon),
-                )
-            }
+            BrandLogo()
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
             Text(
                 stringResource(R.string.login_headline),
