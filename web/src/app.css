@@ -1,0 +1,5 @@
+/* The app's stylesheet: groot's shell styles plus this folder as a Tailwind
+ * source. The vendored shell CSS scans only web/vendor/, so classes used
+ * only in web/src would otherwise never be generated. */
+@import "@groot/shell/index.css";
+@source ".";

@@ -1,51 +1,19 @@
-# Python
-__pycache__/
-*.pyc
-.venv/
-.mypy_cache/
-.pytest_cache/
-.ruff_cache/
-.coverage
-dist/
-build/
+# build output
+/bin/
 
-# Node
-node_modules/
-coverage/
-tsconfig.tsbuildinfo
-frontend/test-results/
-frontend/playwright-report/
-
-# Runtime data & secrets
-data/
+# local state
+/data/
+/local/
 *.db
-*.db-wal
 *.db-shm
+*.db-wal
 .env
-.env.local
-frontend/dist/
 
-# OS
-.DS_Store
+# UI: dependencies and build output (dist/.gitkeep stays so go:embed always
+# has a match before the UI is built)
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
 
-# Local scratch / brand source material — not part of the app.
-/media/
-/docs/assets/
-
-# local source doc, never track
-/docs/Drug Schedule.pdf
-.pipeline/
-/medicine.csv
-
-# e2e backend working dir (isolated data/)
-backend/.e2e/
-
-# Desktop build outputs
-desktop/binaries/*
-!desktop/binaries/.gitkeep
-desktop/target/
-server/target/
-desktop/gen/schemas/
-desktop/gen/android/.kotlin/
-backend/build/
-backend/dist/
+# groot sync: per-run output
+.groot/sync-report.json

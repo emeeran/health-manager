@@ -1,0 +1,75 @@
+# App-owned copy of groot-mobile-app's sync.yml, run in mobile/ (workflows don't sync into a
+# subdirectory app). Opens a chore/groot-mobile-sync PR with boilerplate updates twice a day.
+name: Groot Mobile Sync
+
+on:
+  schedule:
+    - cron: "30 6 * * *"
+    - cron: "30 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      # The sync PR must trigger ci.yml, which PRs opened with GITHUB_TOKEN never do.
+      # Configure vars.GROOT_APP_ID + secrets.GROOT_APP_PRIVATE_KEY (a GitHub App installed on this repo).
+      - name: App token
+        id: app-token
+        if: ${{ vars.GROOT_APP_ID != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.GROOT_APP_ID }}
+          private-key: ${{ secrets.GROOT_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: mobile/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Check and apply clean changes
+        id: sync
+        run: |
+          pnpm groot:check
+          APPLICABLE=$(jq '((.autoApply // []) | length) + ((.autoMerged // []) | length) + ((.conflicts // []) | length) + ((.deleted // []) | length)' .groot/sync-report.json)
+          if [ "$APPLICABLE" -gt 0 ]; then
+            # Conflicts are recorded for `pnpm groot:resolve`, never written into the tree here.
+            pnpm groot:sync --skip-conflicts
+            echo "changes=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: PR body from the sync report
+        if: steps.sync.outputs.changes == 'true'
+        run: |
+          jq -r '
+            "## Groot Mobile sync (mobile/)\n",
+            "### Auto-applied (\((.autoApply // []) | length))", ((.autoApply // [])[] | "- `" + . + "`"), "",
+            "### Merged (\((.autoMerged // []) | length))", ((.autoMerged // [])[] | "- `" + . + "`"), "",
+            "### Conflicts: run `pnpm groot:resolve` in mobile/ (\((.conflicts // []) | length))", ((.conflicts // [])[] | "- `" + (if type == "object" then .file else . end) + "`"), ""
+          ' .groot/sync-report.json > /tmp/sync-pr-body.md
+      - name: Open or update the sync PR
+        if: steps.sync.outputs.changes == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          branch: chore/groot-mobile-sync
+          title: "chore: sync mobile/ from groot-mobile-app"
+          commit-message: "chore: sync mobile/ from groot-mobile-app"
+          body-path: /tmp/sync-pr-body.md
+          delete-branch: true

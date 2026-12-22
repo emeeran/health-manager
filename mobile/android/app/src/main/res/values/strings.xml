@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Health Manager</string>
+
+    <string name="login_headline">Sign in to your server</string>
+    <string name="login_intro">Use the address of your Health Manager server and the account you use on the web.</string>
+    <string name="login_server">Server address</string>
+    <string name="login_server_hint">health.example.com</string>
+    <string name="login_email">Email</string>
+    <string name="login_password">Password</string>
+    <string name="login_submit">Sign in</string>
+    <string name="login_missing">Enter the server address, email and password.</string>
+
+    <string name="home_title">Today</string>
+    <string name="home_notifications">Notifications</string>
+    <string name="home_doses">Medicines today</string>
+    <string name="home_no_doses">No medicines scheduled today.</string>
+    <string name="home_prn">As needed</string>
+    <string name="home_reminders">Reminders due</string>
+    <string name="home_appointments">Upcoming appointments</string>
+    <string name="home_family">Family</string>
+    <string name="home_no_members">No one added yet. Add family members on the web app.</string>
+    <string name="home_recent_records">Recent records</string>
+    <string name="home_dose_count">×%1$d</string>
+    <plurals name="home_conditions">
+        <item quantity="one">%1$d condition</item>
+        <item quantity="other">%1$d conditions</item>
+    </plurals>
+    <plurals name="home_medicines">
+        <item quantity="one">%1$d medicine</item>
+        <item quantity="other">%1$d medicines</item>
+    </plurals>
+    <plurals name="home_allergies">
+        <item quantity="one">%1$d allergy</item>
+        <item quantity="other">%1$d allergies</item>
+    </plurals>
+    <plurals name="home_abnormal_labs">
+        <item quantity="one">%1$d lab result out of range</item>
+        <item quantity="other">%1$d lab results out of range</item>
+    </plurals>
+
+    <string name="member_age">%1$d yrs</string>
+    <string name="member_blood_group">Blood %1$s</string>
+    <string name="member_emergency_contact">Emergency contact</string>
+    <string name="member_allergies">Allergies</string>
+    <string name="member_no_allergies">No known allergies</string>
+    <string name="member_conditions">Active conditions</string>
+    <string name="member_medications">Current medicines</string>
+    <string name="member_care_team">Care team</string>
+    <string name="member_uhid">UHID %1$s</string>
+    <string name="member_timeline">History</string>
+    <string name="none">None</string>
+
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_empty">You\'re all caught up.</string>
+    <string name="notifications_mark_all">Mark all read</string>
+    <string name="unread">Unread</string>
+
+    <string name="retry">Try again</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_account">Account</string>
+    <string name="settings_server">Server</string>
+    <string name="settings_signed_in_as">Signed in as</string>
+    <string name="settings_sign_out">Sign out</string>
+
+    <string name="about_title">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_build">Build</string>
+    <string name="about_commit">Commit</string>
+    <string name="about_build_type">Build type</string>
+    <string name="about_build_type_debug">Debug</string>
+    <string name="about_build_type_release">Release</string>
+    <string name="about_footer">Built by %1$s</string>
+    <string name="about_tagline">Your family\'s health records, on your own server</string>
+    <string name="about_section_build">Build</string>
+    <string name="navigate_up">Navigate up</string>
+</resources>
