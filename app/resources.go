@@ -60,8 +60,7 @@ var providerResource = &resource{
 
 var conditionResource = &resource{
 	table: "conditions", noun: "Condition", memberScoped: true,
-	order:   "CASE status WHEN 'resolved' THEN 1 ELSE 0 END, COALESCE(onset_date, '') DESC, id DESC",
-	filters: map[string]string{"status": "status"},
+	order: "CASE status WHEN 'resolved' THEN 1 ELSE 0 END, COALESCE(onset_date, '') DESC, id DESC",
 	fields: []field{
 		{json: "name", col: "name", kind: kText, required: true, max: 200},
 		{json: "icd10Code", col: "icd10_code", kind: kText, max: 10},
@@ -84,8 +83,7 @@ var conditionResource = &resource{
 
 var recordResource = &resource{
 	table: "records", noun: "Record", memberScoped: true,
-	order:   "record_date DESC, COALESCE(record_time, '') DESC, id DESC",
-	filters: map[string]string{"type": "record_type", "conditionId": "condition_id", "providerId": "provider_id"},
+	order: "record_date DESC, COALESCE(record_time, '') DESC, id DESC",
 	fields: []field{
 		{json: "recordType", col: "record_type", kind: kText, enum: recordTypes, def: "doctor_visit"},
 		{json: "recordDate", col: "record_date", kind: kDate, required: true},
@@ -116,8 +114,7 @@ var allergyResource = &resource{
 
 var medicationResource = &resource{
 	table: "medications", noun: "Medication", memberScoped: true,
-	order:   "CASE status WHEN 'active' THEN 0 ELSE 1 END, medicine COLLATE NOCASE, id DESC",
-	filters: map[string]string{"status": "status", "conditionId": "condition_id", "recordId": "record_id"},
+	order: "CASE status WHEN 'active' THEN 0 ELSE 1 END, medicine COLLATE NOCASE, id DESC",
 	fields: []field{
 		{json: "medicine", col: "medicine", kind: kText, required: true, max: 200},
 		{json: "doseForm", col: "dose_form", kind: kText, enum: doseForms},
@@ -149,8 +146,7 @@ var medicationResource = &resource{
 
 var labResource = &resource{
 	table: "lab_results", noun: "Lab result", memberScoped: true,
-	order:   "COALESCE(result_date, '') DESC, test_name COLLATE NOCASE, id DESC",
-	filters: map[string]string{"recordId": "record_id", "testName": "test_name"},
+	order: "COALESCE(result_date, '') DESC, test_name COLLATE NOCASE, id DESC",
 	fields: []field{
 		{json: "testName", col: "test_name", kind: kText, required: true, max: 200},
 		{json: "result", col: "result", kind: kText, max: 200},
@@ -175,8 +171,7 @@ var labResource = &resource{
 
 var vitalResource = &resource{
 	table: "vitals", noun: "Vital", memberScoped: true,
-	order:   "measured_at DESC, id DESC",
-	filters: map[string]string{"type": "vital_type"},
+	order: "measured_at DESC, id DESC",
 	fields: []field{
 		{json: "vitalType", col: "vital_type", kind: kText, required: true, enum: vitalTypes},
 		{json: "value", col: "value", kind: kReal, required: true},
@@ -197,8 +192,7 @@ var vitalResource = &resource{
 
 var appointmentResource = &resource{
 	table: "appointments", noun: "Appointment", memberScoped: true,
-	order:   "scheduled_at DESC, id DESC",
-	filters: map[string]string{"status": "status"},
+	order: "scheduled_at DESC, id DESC",
 	fields: []field{
 		{json: "title", col: "title", kind: kText, required: true, max: 200},
 		{json: "scheduledAt", col: "scheduled_at", kind: kInstant, required: true},
@@ -212,8 +206,7 @@ var appointmentResource = &resource{
 
 var reminderResource = &resource{
 	table: "reminders", noun: "Reminder",
-	order:   "done, remind_at, id",
-	filters: map[string]string{"memberId": "member_id"},
+	order: "done, remind_at, id",
 	fields: []field{
 		{json: "memberId", col: "member_id", kind: kInt, ref: "members"},
 		{json: "title", col: "title", kind: kText, required: true, max: 200},

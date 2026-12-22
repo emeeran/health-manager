@@ -22,32 +22,24 @@ export function ResourceSection<T extends Row>({
   title,
   noun,
   path,
-  params,
   fields,
   render,
   icon,
   empty,
-  toPayload,
-  headerExtra,
 }: {
   title?: string;
   /** "allergy": "Add allergy", "Delete allergy?". */
   noun: string;
   /** The collection path, e.g. "/members/3/allergies". */
   path: string;
-  params?: Record<string, unknown>;
   fields: FieldSpec[];
   render: (row: T) => ReactNode;
   icon: LucideIcon;
   empty?: string;
-  /** Adjusts the form's payload (ids to numbers…). */
-  toPayload?: (p: Record<string, unknown>) => Record<string, unknown>;
-  headerExtra?: ReactNode;
 }) {
-  const list = useHealth<T[]>(path, params);
+  const list = useHealth<T[]>(path);
   const api = crud(path);
   const [editing, setEditing] = useState<T | null | undefined>(undefined);
-  const fix = toPayload ?? ((p) => p);
   const remove = useAction(api.remove, {
     confirm: { title: `Delete ${noun}?`, description: "This cannot be undone.", destructive: true, confirmLabel: "Delete" },
     success: `${noun.charAt(0).toUpperCase() + noun.slice(1)} deleted`,
@@ -55,7 +47,7 @@ export function ResourceSection<T extends Row>({
     invalidate: [[...HEALTH]],
   });
   const save = useAction(
-    (p: Record<string, unknown>) => (editing ? api.update(editing.id, fix(p)) : api.create(fix(p))),
+    (p: Record<string, unknown>) => (editing ? api.update(editing.id, p) : api.create(p)),
     { success: "Saved", fallback: `Unable to save ${noun}`, invalidate: [[...HEALTH]] },
   );
 
@@ -63,13 +55,10 @@ export function ResourceSection<T extends Row>({
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         {title ? <h2 className="text-base font-semibold">{title}</h2> : <span />}
-        <div className="flex items-center gap-2">
-          {headerExtra}
-          <Button size="sm" variant="outline" onClick={() => setEditing(null)}>
-            <Plus className="size-4" />
-            Add {noun}
-          </Button>
-        </div>
+        <Button size="sm" variant="outline" onClick={() => setEditing(null)}>
+          <Plus className="size-4" />
+          Add {noun}
+        </Button>
       </div>
       <Card className="overflow-hidden p-0">
         {list.isLoading ? (
@@ -118,10 +107,7 @@ export function ResourceSection<T extends Row>({
         title={editing ? `Edit ${noun}` : `Add ${noun}`}
         fields={fields}
         row={(editing ?? undefined) as Record<string, unknown> | undefined}
-        onSubmit={async (p) => {
-          const r = await save.run(p);
-          if (!r.ok) throw r.reason === "failed" ? r.error : new Error("Not saved");
-        }}
+        action={save}
       />
     </section>
   );

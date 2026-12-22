@@ -12,8 +12,9 @@ import { apiClient } from "@groot/shell/lib/api";
 import { useAction } from "@groot/shell/lib/feedback";
 import { PageLayout } from "@groot/shell/components/layout/PageLayout";
 import { ResourceForm } from "../components/ResourceForm";
-import { HEALTH, crud, numericIds, recordFields, useConditions, useMember, useProviders, useRecord } from "../lib/health";
-import { formatBytes, formatDate, humanize } from "../lib/format";
+import { HEALTH, crud, recordFields, useConditions, useMember, useProviders, useRecord } from "../lib/health";
+import { formatBytes } from "@groot/shell/lib/utils";
+import { formatDate, humanize, recordTitle } from "../lib/format";
 import { MemberCrumbs } from "./MemberDetail";
 
 export function RecordDetailPage() {
@@ -29,7 +30,7 @@ export function RecordDetailPage() {
   const fileInput = useRef<HTMLInputElement>(null);
   const api = crud(`/members/${memberId}/records`);
 
-  const save = useAction((p: Record<string, unknown>) => api.update(id, numericIds(p, "providerId", "conditionId")), {
+  const save = useAction((p: Record<string, unknown>) => api.update(id, p), {
     success: "Saved",
     fallback: "Unable to save",
     invalidate: [[...HEALTH]],
@@ -75,7 +76,7 @@ export function RecordDetailPage() {
     ["Prescription", r.prescriptionText],
     ["Summary", r.summary],
   ];
-  const title = r.title || r.diagnosis || humanize(r.recordType);
+  const title = recordTitle(r);
 
   return (
     <PageLayout
@@ -149,7 +150,7 @@ export function RecordDetailPage() {
                 <li key={a.id} className={listRowClass}>
                   <FileText className="size-4 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate text-sm">{a.originalName}</span>
-                  <span className="text-xs text-muted-foreground">{formatBytes(a.size)}</span>
+                  <span className="text-xs text-muted-foreground">{formatBytes(a.size, 1)}</span>
                   <a href={`/api/v1/attachments/${a.id}?inline=1`} target="_blank" rel="noreferrer" aria-label="View">
                     <Button variant="ghost" size="icon-sm" render={<span />}>
                       <Eye className="size-4" />
@@ -176,10 +177,7 @@ export function RecordDetailPage() {
         title="Edit record"
         fields={recordFields(providers.data, conditions.data)}
         row={r as unknown as Record<string, unknown>}
-        onSubmit={async (p) => {
-          const res = await save.run(p);
-          if (!res.ok) throw res.reason === "failed" ? res.error : new Error("Not saved");
-        }}
+        action={save}
       />
     </PageLayout>
   );

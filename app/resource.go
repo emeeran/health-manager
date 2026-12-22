@@ -58,16 +58,13 @@ type resource struct {
 	// memberScoped: the table has member_id and is served under
 	// /members/{memberId}/<path>; the id comes from the URL.
 	memberScoped bool
-	order        string            // ORDER BY for lists
-	filters      map[string]string // query parameter -> column, equality filter on lists
+	order        string // ORDER BY for lists
 	// check validates the row as it will be stored (create: the body;
 	// update: the current row with the patch applied).
 	check func(row map[string]any) error
 	// prepare derives stored values from the row before a write (e.g. a
 	// lab's numeric value from its text).
 	prepare func(row map[string]any)
-	// decorate adds computed fields to each row sent.
-	decorate func(ctx context.Context, row map[string]any) error
 }
 
 const maxText = 10000
@@ -327,8 +324,10 @@ func (r *resource) checkRefs(ctx context.Context, db *sql.DB, vals map[string]an
 	return errs.Err()
 }
 
-// wireRow is the stored row as check/prepare see it: column -> SQLite value.
-func (r *resource) storedRow(ctx context.Context, db *sql.DB, id int64) (map[string]any, error) {
+// storedRow is the stored row as check/prepare see it: column -> SQLite
+// value (404 when missing or another member's).
+func (p *Repo) storedRow(ctx context.Context, memberID, id int64) (map[string]any, error) {
+	r := p.res
 	cols := make([]string, len(r.fields))
 	dest := make([]any, len(r.fields))
 	for i, f := range r.fields {
@@ -336,7 +335,11 @@ func (r *resource) storedRow(ctx context.Context, db *sql.DB, id int64) (map[str
 		var v any
 		dest[i] = &v
 	}
-	err := db.QueryRowContext(ctx, `SELECT `+strings.Join(cols, ", ")+` FROM `+r.table+` WHERE id = ?`, id).Scan(dest...)
+	where, args := p.where(memberID)
+	err := p.db.QueryRowContext(ctx, `SELECT `+strings.Join(cols, ", ")+` FROM `+r.table+` WHERE `+where+` AND id = ?`, append(args, id)...).Scan(dest...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, r.notFound()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -356,6 +359,8 @@ type Repo struct {
 	db  *sql.DB
 	now func() time.Time
 	res *resource
+	// decorate adds computed fields to each row sent.
+	decorate func(ctx context.Context, row map[string]any) error
 	// beforeDelete runs before a row is deleted; the func it returns (if
 	// any) runs once the delete has succeeded (removing stored files).
 	beforeDelete func(ctx context.Context, id int64) (after func(), err error)
@@ -365,36 +370,24 @@ func newRepo(db *sql.DB, now func() time.Time, res *resource) *Repo {
 	return &Repo{db: db, now: now, res: res}
 }
 
+// where is the condition limiting rows to memberID's, when scoped.
 func (p *Repo) where(memberID int64) (string, []any) {
 	if p.res.memberScoped {
-		return ` WHERE member_id = ?`, []any{memberID}
+		return `member_id = ?`, []any{memberID}
 	}
-	return ` WHERE 1 = 1`, nil
+	return `1 = 1`, nil
 }
 
-func (p *Repo) decorate(ctx context.Context, row map[string]any) (map[string]any, error) {
-	if p.res.decorate != nil {
-		if err := p.res.decorate(ctx, row); err != nil {
-			return nil, err
-		}
+// query returns the rows matching where, decorated, ordered by order
+// (which may end in a LIMIT; "" is the resource's order).
+func (p *Repo) query(ctx context.Context, where, order string, args ...any) ([]map[string]any, error) {
+	if order == "" {
+		order = p.res.order
 	}
-	return row, nil
-}
-
-// List returns the rows (of one member, when scoped), filtered by query.
-func (p *Repo) List(ctx context.Context, memberID int64, query map[string]string) ([]map[string]any, error) {
-	q, args := p.where(memberID)
-	for param, col := range p.res.filters {
-		if v, ok := query[param]; ok && v != "" {
-			q += ` AND ` + col + ` = ?`
-			args = append(args, v)
-		}
-	}
-	order := p.res.order
 	if order == "" {
 		order = "id DESC"
 	}
-	rows, err := p.db.QueryContext(ctx, `SELECT `+strings.Join(p.res.cols(), ", ")+` FROM `+p.res.table+q+` ORDER BY `+order, args...)
+	rows, err := p.db.QueryContext(ctx, `SELECT `+strings.Join(p.res.cols(), ", ")+` FROM `+p.res.table+` WHERE `+where+` ORDER BY `+order, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -410,25 +403,33 @@ func (p *Repo) List(ctx context.Context, memberID int64, query map[string]string
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	for _, m := range out {
-		if _, err := p.decorate(ctx, m); err != nil {
-			return nil, err
+	if p.decorate != nil {
+		for _, m := range out {
+			if err := p.decorate(ctx, m); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return out, nil
 }
 
+// List returns the rows (of one member, when scoped).
+func (p *Repo) List(ctx context.Context, memberID int64) ([]map[string]any, error) {
+	where, args := p.where(memberID)
+	return p.query(ctx, where, "", args...)
+}
+
 // Get returns one row (404 when missing or another member's).
 func (p *Repo) Get(ctx context.Context, memberID, id int64) (map[string]any, error) {
-	q, args := p.where(memberID)
-	m, err := p.res.scan(p.db.QueryRowContext(ctx, `SELECT `+strings.Join(p.res.cols(), ", ")+` FROM `+p.res.table+q+` AND id = ?`, append(args, id)...))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, p.res.notFound()
-	}
+	where, args := p.where(memberID)
+	rows, err := p.query(ctx, where+` AND id = ?`, "", append(args, id)...)
 	if err != nil {
 		return nil, err
 	}
-	return p.decorate(ctx, m)
+	if len(rows) == 0 {
+		return nil, p.res.notFound()
+	}
+	return rows[0], nil
 }
 
 // Create inserts a row from column values (already validated).
@@ -462,10 +463,7 @@ func (p *Repo) Create(ctx context.Context, memberID int64, vals map[string]any) 
 
 // Update applies column values to a row; absent columns stay.
 func (p *Repo) Update(ctx context.Context, memberID, id int64, vals map[string]any) (map[string]any, error) {
-	if _, err := p.Get(ctx, memberID, id); err != nil {
-		return nil, err
-	}
-	merged, err := p.res.storedRow(ctx, p.db, id)
+	merged, err := p.storedRow(ctx, memberID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -522,9 +520,6 @@ func (p *Repo) validate(ctx context.Context, row, out map[string]any) error {
 
 // Delete removes a row (404 when missing or another member's).
 func (p *Repo) Delete(ctx context.Context, memberID, id int64) error {
-	if _, err := p.Get(ctx, memberID, id); err != nil {
-		return err
-	}
 	var after func()
 	if p.beforeDelete != nil {
 		var err error
@@ -532,8 +527,8 @@ func (p *Repo) Delete(ctx context.Context, memberID, id int64) error {
 			return err
 		}
 	}
-	q, args := p.where(memberID)
-	res, err := p.db.ExecContext(ctx, `DELETE FROM `+p.res.table+q+` AND id = ?`, append(args, id)...)
+	where, args := p.where(memberID)
+	res, err := p.db.ExecContext(ctx, `DELETE FROM `+p.res.table+` WHERE `+where+` AND id = ?`, append(args, id)...)
 	if err != nil {
 		return err
 	}
@@ -546,7 +541,16 @@ func (p *Repo) Delete(ctx context.Context, memberID, id int64) error {
 	return nil
 }
 
-// Register mounts GET/POST on base and GET/PATCH/PUT/DELETE on base/{id}.
+// pathMember resolves {memberId} (404 "Member not found").
+func pathMember(r *http.Request, members *Repo) (map[string]any, error) {
+	id, err := pathID(r, "memberId")
+	if err != nil {
+		return nil, err
+	}
+	return members.Get(r.Context(), 0, id)
+}
+
+// Register mounts GET/POST on base and GET/PATCH/DELETE on base/{id}.
 // For a member-scoped resource rt is the /members/{memberId} group.
 func (p *Repo) Register(rt *api.Router, base string, members *Repo) {
 	g := rt.Group(base)
@@ -554,25 +558,18 @@ func (p *Repo) Register(rt *api.Router, base string, members *Repo) {
 		if !p.res.memberScoped {
 			return 0, nil
 		}
-		id, err := pathID(r, "memberId")
+		m, err := pathMember(r, members)
 		if err != nil {
 			return 0, err
 		}
-		if _, err := members.Get(r.Context(), 0, id); err != nil {
-			return 0, err
-		}
-		return id, nil
+		return m["id"].(int64), nil
 	}
 	g.Get("", func(w http.ResponseWriter, r *http.Request) error {
 		mid, err := member(r)
 		if err != nil {
 			return err
 		}
-		query := map[string]string{}
-		for k := range p.res.filters {
-			query[k] = r.URL.Query().Get(k)
-		}
-		rows, err := p.List(r.Context(), mid, query)
+		rows, err := p.List(r.Context(), mid)
 		if err != nil {
 			return err
 		}
@@ -608,7 +605,7 @@ func (p *Repo) Register(rt *api.Router, base string, members *Repo) {
 		}
 		return api.Send(w, row)
 	})
-	update := func(w http.ResponseWriter, r *http.Request) error {
+	g.Patch("/{id}", func(w http.ResponseWriter, r *http.Request) error {
 		mid, err := member(r)
 		if err != nil {
 			return err
@@ -626,9 +623,7 @@ func (p *Repo) Register(rt *api.Router, base string, members *Repo) {
 			return err
 		}
 		return api.Send(w, row)
-	}
-	g.Patch("/{id}", update)
-	g.Put("/{id}", update)
+	})
 	g.Delete("/{id}", func(w http.ResponseWriter, r *http.Request) error {
 		mid, err := member(r)
 		if err != nil {

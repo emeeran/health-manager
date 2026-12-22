@@ -5,11 +5,9 @@ package app
 // (PUSHOVER_USER_KEY, PUSHOVER_API_TOKEN) each one is pushed to the phone
 // too.
 //
-//	GET  /notifications?unread=1        newest first, at most 100
-//	GET  /notifications/unread-count    {count}
+//	GET  /notifications                 newest first, at most 100
 //	POST /notifications/{id}/read       204
 //	POST /notifications/read-all        {updated}
-//	DELETE /notifications/{id}          204
 
 import (
 	"context"
@@ -54,11 +52,8 @@ func (h *Health) Notify(ctx context.Context, title, body, link string) error {
 func (h *Health) registerNotifications(rt *api.Router) {
 	g := rt.Group("/notifications")
 	g.Get("", func(w http.ResponseWriter, r *http.Request) error {
-		q := `SELECT id, title, body, link, read_at, created_at FROM notifications`
-		if r.URL.Query().Get("unread") == "1" {
-			q += ` WHERE read_at IS NULL`
-		}
-		rows, err := h.DB.QueryContext(r.Context(), q+` ORDER BY created_at DESC, id DESC LIMIT 100`)
+		rows, err := h.DB.QueryContext(r.Context(), `SELECT id, title, body, link, read_at, created_at FROM notifications
+			ORDER BY created_at DESC, id DESC LIMIT 100`)
 		if err != nil {
 			return err
 		}
@@ -83,13 +78,6 @@ func (h *Health) registerNotifications(rt *api.Router) {
 		}
 		return api.Send(w, out)
 	})
-	g.Get("/unread-count", func(w http.ResponseWriter, r *http.Request) error {
-		var n int
-		if err := h.DB.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM notifications WHERE read_at IS NULL`).Scan(&n); err != nil {
-			return err
-		}
-		return api.Send(w, map[string]int{"count": n})
-	})
 	g.Post("/read-all", func(w http.ResponseWriter, r *http.Request) error {
 		res, err := h.DB.ExecContext(r.Context(), `UPDATE notifications SET read_at = ? WHERE read_at IS NULL`, h.Now().UnixMilli())
 		if err != nil {
@@ -104,20 +92,6 @@ func (h *Health) registerNotifications(rt *api.Router) {
 			return err
 		}
 		res, err := h.DB.ExecContext(r.Context(), `UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ?`, h.Now().UnixMilli(), id)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return api.NotFound("Notification not found")
-		}
-		return api.NoContent(w)
-	})
-	g.Delete("/{id}", func(w http.ResponseWriter, r *http.Request) error {
-		id, err := pathID(r, "id")
-		if err != nil {
-			return err
-		}
-		res, err := h.DB.ExecContext(r.Context(), `DELETE FROM notifications WHERE id = ?`, id)
 		if err != nil {
 			return err
 		}

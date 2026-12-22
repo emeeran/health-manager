@@ -19,13 +19,11 @@ data class MemberSummary(
     val activeConditions: Int,
     val activeMedications: Int,
     val allergies: Int,
-    val lastVisit: String?,
     val abnormalLabs: Int,
 )
 
 /** One dose to take, from a member's medication schedule. PRN doses have no slot or time. */
 data class Dose(
-    val medicationId: Long,
     val memberId: Long,
     val medicine: String,
     val dosage: String?,
@@ -36,7 +34,6 @@ data class Dose(
 )
 
 data class Appointment(
-    val id: Long,
     val memberId: Long,
     val title: String,
     val scheduledAt: String,
@@ -44,14 +41,12 @@ data class Appointment(
 )
 
 data class Reminder(
-    val id: Long,
     val memberId: Long?,
     val title: String,
     val remindAt: String,
 )
 
 data class RecordSummary(
-    val id: Long,
     val memberId: Long,
     val title: String,
     val recordType: String,
