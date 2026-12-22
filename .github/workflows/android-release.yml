@@ -124,7 +124,8 @@ jobs:
           **Install:** download the APK on your phone and open it; Android will ask you to allow installs from this source.
           Then sign in with your Health Manager server's address and your web account.
 
-          It's a separate app from the old 2.3.1 app (\`com.healthmanager.android\`): after installing it, uninstall the old one.
+          It's a separate app from the old 2.3.1 app (\`com.healthmanager.v2\`) and doesn't import its data.
+          Uninstalling the old app deletes the records stored in it, so keep it until they're safe elsewhere.
           Needs Android 10 or later.
           EOF
           gh release create "v$VERSION" "$APK" "$RUNNER_TEMP/SHA256SUMS.txt" \
