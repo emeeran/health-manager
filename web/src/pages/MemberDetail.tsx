@@ -51,7 +51,7 @@ import {
   useTrends,
   vitalFields,
 } from "../lib/health";
-import { age, formatDate, formatDateTime, humanize, recordTitle, today, vitalValue } from "../lib/format";
+import { age, formatDate, formatDateTime, humanize, recordDoctor, recordTitle, today, vitalValue } from "../lib/format";
 import type { Allergy, Appointment, Condition, HealthRecord, LabResult, Medication, Vital } from "../lib/types";
 import { DoseList } from "./Schedule";
 
@@ -335,6 +335,9 @@ function CareTeam({ memberId }: { memberId: number }) {
 }
 
 function Records({ memberId }: { memberId: number }) {
+  const careTeam = useCareTeam(memberId);
+  const providers = useProviders();
+  const names = new Map((providers.data ?? []).map((p) => [p.id, p.name]));
   const upload = useAction(({ id, files }: { id: number; files: File[] }) => uploadAttachments(id, files), {
     success: "Uploaded",
     fallback: "Record saved, but the upload failed",
@@ -344,7 +347,10 @@ function Records({ memberId }: { memberId: number }) {
     <ResourceSection<HealthRecord>
       noun="record"
       path={`/members/${memberId}/records`}
-      fields={recordFields((id, files) => upload.run({ id, files }))}
+      fields={recordFields(
+        careTeam.data?.map((e) => e.provider),
+        (id, files) => upload.run({ id, files }),
+      )}
       icon={Stethoscope}
       empty="No visits or records yet"
       render={(r) => (
@@ -352,7 +358,7 @@ function Records({ memberId }: { memberId: number }) {
           <span className="font-medium">{recordTitle(r)}</span>
           <span className="ml-2 text-sm text-muted-foreground">
             {formatDate(r.recordDate)} · {humanize(r.recordType)}
-            {r.doctorName && ` · ${r.doctorName}`}
+            {recordDoctor(r, names) && ` · ${recordDoctor(r, names)}`}
           </span>
           {r.attachments.length > 0 && (
             <Badge variant="secondary" className="ml-2">

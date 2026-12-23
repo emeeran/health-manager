@@ -74,6 +74,7 @@ fun HomeScreen(
         topBar = {
             GrootTopBar(
                 title = stringResource(R.string.home_title),
+                showLogo = true,
                 actions = {
                     IconButton(onClick = onOpenNotifications) {
                         BadgedBox(badge = { if (unread > 0) Badge { Text(unread.toString()) } }) {
