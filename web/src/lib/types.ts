@@ -74,6 +74,8 @@ export interface HealthRecord extends MemberRow {
   providerId: ID | null;
   conditionId: ID | null;
   doctorName: string | null;
+  complaint: string | null;
+  reviewDate: DateOnly | null;
   diagnosis: string | null;
   clinicalData: string | null;
   investigations: string | null;
@@ -195,8 +197,6 @@ export interface Dose {
   dosage: string | null;
   slot: string;
   time: string;
-  count: number;
-  note: string | null;
 }
 
 export interface DaySchedule {
@@ -214,7 +214,7 @@ export interface EmergencyCard {
 }
 
 export interface TimelineItem {
-  kind: "record" | "lab" | "vital" | "appointment";
+  kind: "record" | "lab" | "appointment";
   date: DateOnly;
   title: string;
   item: HealthRecord | LabResult | Vital | Appointment;

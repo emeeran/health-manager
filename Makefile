@@ -1,5 +1,4 @@
-# groot-go's own Makefile. The shared targets live in groot.mk (synced to
-# every project); a project's Makefile sets APP and includes it, like this.
+# The shared targets (groot-*, go-build, web…) live in groot.mk, synced from groot-go.
 APP := health-manager
 include groot.mk
 

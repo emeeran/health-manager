@@ -39,9 +39,13 @@ A Go app built on groot-go: the Go twin of groot (same `/api/v1`, same UI).
 
 ## This app: Health Manager
 
-- **Server:** `app/` holds the health domain. `resource.go` is a spec-driven CRUD (one `resource` per table in
-  `resources.go`); routes are mounted in `health.go`. Dosing schedules are in `dosing.go`, dashboard/trends in
-  `insights.go`, jobs in `jobs.go`, backups in `backup.go`. Schema: `app/migrations/001-health.sql`.
+- **Server:** `app/` holds the health domain; its terms are in `GLOSSARY.md`. `resource.go` is a spec-driven CRUD
+  (one `resource` per table in `resources.go`; references are member-scoped, rules speak column names); routes
+  are mounted in `health.go`. The dose schedule (`scheduleFor`) is in `dosing.go`, lab history and the dashboard
+  in `insights.go`, attachments and their file cleanup in `attachments.go`, jobs in `jobs.go`, backups in
+  `backup.go`. Schema: `app/migrations/001-health.sql`.
+- **Wire fixtures:** `app/testdata/wire/*.json` are the real responses Android parses, written by
+  `TestWireGolden` (`go test ./app -run WireGolden -update-wire`) and read by the Android `HealthApiTest`.
 - **Web:** pages in `web/src/pages`, shared form/list/chart components in `web/src/components`, API hooks and
   field specs in `web/src/lib/health.ts`. `web/src/app.css` adds `@source "."` so Tailwind scans `web/src`.
 - **Android:** `mobile/` is a groot-mobile-app child with its own `AGENTS.md`; follow it there. It talks to the

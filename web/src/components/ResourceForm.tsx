@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { Loader2, Paperclip, Upload, X } from "lucide-react";
 import { Button } from "@groot/ui/button";
 import { Input } from "@groot/ui/input";
 import { Textarea } from "@groot/ui/textarea";
@@ -25,7 +25,7 @@ import { fromLocalInput, humanize, toLocalInput } from "../lib/format";
 export interface FieldSpec {
   name: string;
   label: string;
-  type?: "text" | "textarea" | "date" | "time" | "datetime" | "number" | "select" | "checkbox" | "list" | "slots";
+  type?: "text" | "textarea" | "date" | "time" | "datetime" | "number" | "select" | "checkbox" | "list" | "slots" | "files";
   required?: boolean;
   /** select: values (labels humanized) or [value, label] pairs. */
   options?: Array<string | [string, string]>;
@@ -33,8 +33,14 @@ export interface FieldSpec {
   numeric?: boolean;
   placeholder?: string;
   hint?: string;
-  /** Spans both columns on wide screens. */
+  /** Spans both columns on wide screens (textareas do unless `half`). */
   wide?: boolean;
+  /** A textarea that keeps to one column. */
+  half?: boolean;
+  /** Starts a new row, in the left column. */
+  newRow?: boolean;
+  /** files: sends the chosen files once the row is saved (the saved row is passed). Not part of the payload. */
+  upload?: (saved: unknown, files: File[]) => Promise<unknown>;
   /** Only shown when this returns true for the current values. */
   when?: (values: Record<string, string>) => boolean;
 }
@@ -46,6 +52,7 @@ type Values = Record<string, string>;
 function toForm(fields: FieldSpec[], row?: Record<string, unknown>): Values {
   const v: Values = {};
   for (const f of fields) {
+    if (f.type === "files") continue;
     const raw = row?.[f.name];
     if (f.type === "checkbox") v[f.name] = raw ? "true" : "";
     else if (f.type === "datetime") v[f.name] = toLocalInput(raw as string | null);
@@ -53,6 +60,10 @@ function toForm(fields: FieldSpec[], row?: Record<string, unknown>): Values {
     else if (f.type === "slots") {
       const slots = (raw as { slots?: string[] } | null)?.slots;
       v[f.name] = (slots ?? (row ? [] : ["morning", "evening"])).join(",");
+    } else if (raw == null && !row && f.type === "select" && f.required && f.options?.length) {
+      // A required select shows its first option, so a new row starts on it.
+      const first = f.options[0];
+      v[f.name] = Array.isArray(first) ? first[0] : first;
     } else v[f.name] = raw == null ? "" : String(raw);
   }
   return v;
@@ -61,7 +72,7 @@ function toForm(fields: FieldSpec[], row?: Record<string, unknown>): Values {
 function toPayload(fields: FieldSpec[], values: Values, row?: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   for (const f of fields) {
-    if (f.when && !f.when(values)) continue;
+    if (f.type === "files" || (f.when && !f.when(values))) continue;
     const s = values[f.name]?.trim() ?? "";
     switch (f.type) {
       case "checkbox":
@@ -169,6 +180,48 @@ function FieldInput({
   }
 }
 
+/** A centred Upload button and the chosen files, each removable. */
+function FilePicker({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <input
+        ref={input}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files?.length) onChange([...files, ...Array.from(e.target.files)]);
+          e.target.value = "";
+        }}
+      />
+      <Button type="button" variant="outline" onClick={() => input.current?.click()}>
+        <Upload className="size-4" />
+        Upload
+      </Button>
+      {files.length > 0 && (
+        <ul className="w-full space-y-1 text-sm">
+          {files.map((file, i) => (
+            <li key={`${file.name}-${i}`} className="flex items-center gap-2">
+              <Paperclip className="size-4 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">{file.name}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Remove ${file.name}`}
+                onClick={() => onChange(files.filter((_, j) => j !== i))}
+              >
+                <X className="size-4" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** A create/edit dialog for one resource row. */
 export function ResourceForm({
   open,
@@ -211,6 +264,7 @@ function FormBody({
   onDone: () => void;
 }) {
   const [values, setValues] = useState(() => toForm(fields, row));
+  const [files, setFiles] = useState<Record<string, File[]>>({});
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -233,6 +287,11 @@ function FormBody({
     try {
       const r = await action.run(toPayload(fields, values, row));
       if (!r.ok) throw r.reason === "failed" ? r.error : new Error("Not saved");
+      // The row is saved: send chosen files to it (the upload reports its own failure).
+      for (const f of fields) {
+        const chosen = files[f.name] ?? [];
+        if (f.type === "files" && f.upload && chosen.length) await f.upload(r.data, chosen).catch(() => undefined);
+      }
       onDone();
     } catch (err) {
       if (err instanceof ApiError && err.details && typeof err.details === "object") {
@@ -250,17 +309,30 @@ function FormBody({
         {fields
           .filter((f) => !f.when || f.when(values))
           .map((f) => (
-            <div key={f.name} className={cn("space-y-1.5", (f.wide || f.type === "textarea" || f.type === "slots") && "sm:col-span-2")}>
-              <Label htmlFor={f.name} className="text-sm font-medium">
-                {f.label}
-                {f.required && <span className="text-destructive"> *</span>}
-              </Label>
-              <FieldInput
-                field={f}
-                value={values[f.name] ?? ""}
-                invalid={!!errors[f.name]}
-                onChange={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))}
-              />
+            <div
+              key={f.name}
+              className={cn(
+                "space-y-1.5",
+                (f.wide || (f.type === "textarea" && !f.half) || f.type === "slots" || f.type === "files") && "sm:col-span-2",
+                f.newRow && "sm:col-start-1",
+              )}
+            >
+              {f.type === "files" ? (
+                <FilePicker files={files[f.name] ?? []} onChange={(chosen) => setFiles((prev) => ({ ...prev, [f.name]: chosen }))} />
+              ) : (
+                <>
+                  <Label htmlFor={f.name} className="text-sm font-medium">
+                    {f.label}
+                    {f.required && <span className="text-destructive"> *</span>}
+                  </Label>
+                  <FieldInput
+                    field={f}
+                    value={values[f.name] ?? ""}
+                    invalid={!!errors[f.name]}
+                    onChange={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))}
+                  />
+                </>
+              )}
               {errors[f.name] ? (
                 <p className="text-xs text-destructive">{errors[f.name].join(", ")}</p>
               ) : (

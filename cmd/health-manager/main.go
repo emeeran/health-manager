@@ -66,16 +66,7 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	logs := logger.FromConfig(env, &cfg)
-	slog.SetDefault(slog.New(logs))
-	// OpenTelemetry log export, on when OTEL_EXPORTER_OTLP_(LOGS_)ENDPOINT is set.
-	if exp := logger.StartExportFromEnv(env, &cfg, nil, logs); exp != nil {
-		defer func() {
-			ctx, cancel := context.WithTimeout(context.Background(), logger.ShutdownWait)
-			defer cancel()
-			exp.Shutdown(ctx)
-		}()
-	}
+	slog.SetDefault(slog.New(logger.FromConfig(env, &cfg)))
 	if err := os.MkdirAll(filepath.Dir(env.DatabasePath()), 0o755); err != nil {
 		return err
 	}
@@ -120,7 +111,6 @@ func serve() error {
 	slog.Info("shutting down")
 	a.MarkShuttingDown()
 	a.Jobs.Stop()
-	a.MCP.Close() // end open MCP listen streams so Shutdown need not wait for them
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)

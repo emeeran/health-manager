@@ -12,7 +12,7 @@ import { apiClient } from "@groot/shell/lib/api";
 import { useAction } from "@groot/shell/lib/feedback";
 import { PageLayout } from "@groot/shell/components/layout/PageLayout";
 import { ResourceForm } from "../components/ResourceForm";
-import { HEALTH, crud, recordFields, useConditions, useMember, useProviders, useRecord } from "../lib/health";
+import { HEALTH, crud, recordFields, uploadAttachments, useConditions, useMember, useProviders, useRecord } from "../lib/health";
 import { formatBytes } from "@groot/shell/lib/utils";
 import { formatDate, humanize, recordTitle } from "../lib/format";
 import { MemberCrumbs } from "./MemberDetail";
@@ -42,14 +42,11 @@ export function RecordDetailPage() {
     invalidate: [[...HEALTH]],
     onSuccess: () => navigate(`/members/${memberId}?tab=records`),
   });
-  const upload = useAction(
-    (files: FileList) => {
-      const form = new FormData();
-      for (const f of Array.from(files)) form.append("files", f);
-      return apiClient.postForm(`/records/${id}/attachments`, form);
-    },
-    { success: "Uploaded", fallback: "Upload failed", invalidate: [[...HEALTH]] },
-  );
+  const upload = useAction((files: FileList) => uploadAttachments(id, Array.from(files)), {
+    success: "Uploaded",
+    fallback: "Upload failed",
+    invalidate: [[...HEALTH]],
+  });
   const removeFile = useAction((fid: number) => apiClient.delete(`/attachments/${fid}`), {
     confirm: { title: "Delete this file?", destructive: true, confirmLabel: "Delete" },
     fallback: "Unable to delete",
@@ -70,9 +67,10 @@ export function RecordDetailPage() {
   const provider = providers.data?.find((p) => p.id === r.providerId);
   const condition = conditions.data?.find((c) => c.id === r.conditionId);
   const text: Array<[string, string | null]> = [
-    ["Diagnosis", r.diagnosis],
-    ["Findings / clinical notes", r.clinicalData],
+    ["Complaint / reason", r.complaint],
     ["Investigations", r.investigations],
+    ["Diagnosis", r.diagnosis],
+    ["Clinical notes", r.clinicalData],
     ["Prescription", r.prescriptionText],
     ["Summary", r.summary],
   ];
@@ -99,6 +97,7 @@ export function RecordDetailPage() {
           <DataField label="Date">
             {formatDate(r.recordDate)} {r.recordTime}
           </DataField>
+          <DataField label="Review">{r.reviewDate ? formatDate(r.reviewDate) : "—"}</DataField>
           <DataField label="Doctor">{r.doctorName ?? "—"}</DataField>
           <DataField label="Provider">{provider?.name ?? "—"}</DataField>
           <DataField label="Condition">
@@ -175,7 +174,7 @@ export function RecordDetailPage() {
         open={editing}
         onOpenChange={setEditing}
         title="Edit record"
-        fields={recordFields(providers.data, conditions.data)}
+        fields={recordFields()}
         row={r as unknown as Record<string, unknown>}
         action={save}
       />

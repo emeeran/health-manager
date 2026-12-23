@@ -2,14 +2,13 @@ package app
 
 // The health entities, declared as resources (resource.go). Wire types the
 // UI reads: web/src/lib/types.ts; the Android client's: mobile/android/app
-// .../data/Models.kt. Keep the three in step.
+// .../data/Models.kt. Keep the three in step: TestWireGolden (wire_test.go)
+// fails on a change to what Android parses.
 
 import (
 	"encoding/json"
 	"strconv"
 	"strings"
-
-	"github.com/emeeran/health-manager/groot/core/api"
 )
 
 var (
@@ -74,10 +73,10 @@ var conditionResource = &resource{
 		if s, ok := row["tracked_labs"].(string); ok {
 			var names []string
 			if json.Unmarshal([]byte(s), &names) != nil {
-				return api.Invalid("trackedLabs", "Expected a list of test names")
+				return invalid{"tracked_labs", "Expected a list of test names"}
 			}
 		}
-		return dateOrder(row, "onset_date", "resolution_date", "resolutionDate", "Resolution date is before the onset date")
+		return dateOrder(row, "onset_date", "resolution_date", "Resolution date is before the onset date")
 	},
 }
 
@@ -89,15 +88,20 @@ var recordResource = &resource{
 		{json: "recordDate", col: "record_date", kind: kDate, required: true},
 		{json: "recordTime", col: "record_time", kind: kClock},
 		{json: "title", col: "title", kind: kText, max: 200},
-		{json: "providerId", col: "provider_id", kind: kInt, ref: "providers"},
-		{json: "conditionId", col: "condition_id", kind: kInt, ref: "conditions"},
+		{json: "providerId", col: "provider_id", kind: kInt, ref: providerResource},
+		{json: "conditionId", col: "condition_id", kind: kInt, ref: conditionResource},
 		{json: "doctorName", col: "doctor_name", kind: kText, max: 200},
+		{json: "complaint", col: "complaint", kind: kText},
+		{json: "reviewDate", col: "review_date", kind: kDate},
 		{json: "diagnosis", col: "diagnosis", kind: kText},
 		{json: "clinicalData", col: "clinical_data", kind: kText},
 		{json: "investigations", col: "investigations", kind: kText},
 		{json: "prescriptionText", col: "prescription_text", kind: kText},
 		{json: "summary", col: "summary", kind: kText},
 		{json: "tags", col: "tags", kind: kText, max: 500},
+	},
+	check: func(row map[string]any) error {
+		return dateOrder(row, "record_date", "review_date", "Review date is before the record date")
 	},
 }
 
@@ -126,21 +130,21 @@ var medicationResource = &resource{
 		{json: "status", col: "status", kind: kText, enum: medStatus, def: "active"},
 		{json: "scheduleType", col: "schedule_type", kind: kText, enum: scheduleTypes, def: "daily"},
 		{json: "schedule", col: "schedule", kind: kJSON, def: "{}"},
-		{json: "recordId", col: "record_id", kind: kInt, ref: "records"},
-		{json: "conditionId", col: "condition_id", kind: kInt, ref: "conditions"},
+		{json: "recordId", col: "record_id", kind: kInt, ref: recordResource},
+		{json: "conditionId", col: "condition_id", kind: kInt, ref: conditionResource},
 		{json: "prescriber", col: "prescriber", kind: kText, max: 200},
 		{json: "notes", col: "notes", kind: kText},
 	},
 	check: func(row map[string]any) error {
 		if s, ok := row["schedule"].(string); ok {
 			if _, err := parseSchedule(s); err != nil {
-				return api.Invalid("schedule", err.Error())
+				return invalid{"schedule", err.Error()}
 			}
 		}
 		if d, ok := row["duration_days"].(int64); ok && (d < 1 || d > 3650) {
-			return api.Invalid("durationDays", "Between 1 and 3650 days")
+			return invalid{"duration_days", "Between 1 and 3650 days"}
 		}
-		return dateOrder(row, "start_date", "end_date", "endDate", "End date is before the start date")
+		return dateOrder(row, "start_date", "end_date", "End date is before the start date")
 	},
 }
 
@@ -154,7 +158,7 @@ var labResource = &resource{
 		{json: "refRange", col: "ref_range", kind: kText, max: 100},
 		{json: "resultDate", col: "result_date", kind: kDate},
 		{json: "note", col: "note", kind: kText, max: 1000},
-		{json: "recordId", col: "record_id", kind: kInt, ref: "records"},
+		{json: "recordId", col: "record_id", kind: kInt, ref: recordResource},
 		// Derived from result and refRange on every write (prepare).
 		{json: "valueNum", col: "value_num", kind: kReal, readOnly: true},
 		{json: "refLow", col: "ref_low", kind: kReal, readOnly: true},
@@ -180,11 +184,11 @@ var vitalResource = &resource{
 		{json: "glucoseContext", col: "glucose_context", kind: kText, enum: glucoseContexts},
 		{json: "measuredAt", col: "measured_at", kind: kInstant, required: true},
 		{json: "note", col: "note", kind: kText, max: 500},
-		{json: "recordId", col: "record_id", kind: kInt, ref: "records"},
+		{json: "recordId", col: "record_id", kind: kInt, ref: recordResource},
 	},
 	check: func(row map[string]any) error {
 		if row["vital_type"] == "blood_pressure" && row["value_secondary"] == nil {
-			return api.Invalid("valueSecondary", "Diastolic pressure is required")
+			return invalid{"value_secondary", "Diastolic pressure is required"}
 		}
 		return nil
 	},
@@ -196,8 +200,8 @@ var appointmentResource = &resource{
 	fields: []field{
 		{json: "title", col: "title", kind: kText, required: true, max: 200},
 		{json: "scheduledAt", col: "scheduled_at", kind: kInstant, required: true},
-		{json: "providerId", col: "provider_id", kind: kInt, ref: "providers"},
-		{json: "recordId", col: "record_id", kind: kInt, ref: "records"},
+		{json: "providerId", col: "provider_id", kind: kInt, ref: providerResource},
+		{json: "recordId", col: "record_id", kind: kInt, ref: recordResource},
 		{json: "location", col: "location", kind: kText, max: 500},
 		{json: "notes", col: "notes", kind: kText},
 		{json: "status", col: "status", kind: kText, enum: appointmentState, def: "scheduled"},
@@ -208,7 +212,7 @@ var reminderResource = &resource{
 	table: "reminders", noun: "Reminder",
 	order: "done, remind_at, id",
 	fields: []field{
-		{json: "memberId", col: "member_id", kind: kInt, ref: "members"},
+		{json: "memberId", col: "member_id", kind: kInt, ref: memberResource},
 		{json: "title", col: "title", kind: kText, required: true, max: 200},
 		{json: "notes", col: "notes", kind: kText},
 		{json: "remindAt", col: "remind_at", kind: kInstant, required: true},
@@ -218,11 +222,11 @@ var reminderResource = &resource{
 	},
 }
 
-// dateOrder fails when the later date column is before the earlier one.
-func dateOrder(row map[string]any, from, to, field, msg string) error {
+// dateOrder fails on column to when it is before column from.
+func dateOrder(row map[string]any, from, to, msg string) error {
 	a, b := strOf(row[from]), strOf(row[to])
 	if a != "" && b != "" && b < a {
-		return api.Invalid(field, msg)
+		return invalid{to, msg}
 	}
 	return nil
 }

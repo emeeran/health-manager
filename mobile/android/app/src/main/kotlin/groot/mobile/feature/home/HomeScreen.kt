@@ -160,7 +160,8 @@ private fun DashboardList(d: Dashboard, onOpenMember: (Long) -> Unit) {
                 SectionCard(stringResource(R.string.home_recent_records)) {
                     d.recentRecords.forEach { r ->
                         InfoLine(
-                            r.title.ifBlank { Format.humanize(r.recordType) },
+                            // The server's recordTitle rule: title, else diagnosis, else type.
+                            r.title.ifBlank { r.diagnosis.ifBlank { Format.humanize(r.recordType) } },
                             detail = listOfNotNull(names[r.memberId], Format.humanize(r.recordType)).joinToString(" · "),
                             value = Format.date(r.recordDate),
                             onClick = { onOpenMember(r.memberId) },
@@ -175,13 +176,8 @@ private fun DashboardList(d: Dashboard, onOpenMember: (Long) -> Unit) {
 @Composable
 private fun DoseLine(dose: Dose, memberName: String?, showTime: Boolean) {
     val title = listOfNotNull(dose.medicine, dose.dosage).joinToString(" ")
-    val detail = listOfNotNull(
-        memberName,
-        if (showTime) Format.humanize(dose.slot) else null,
-        dose.note,
-    ).joinToString(" · ")
-    val count = stringResource(R.string.home_dose_count, dose.count)
-    InfoLine(title, detail = detail, value = if (showTime) "${dose.time}  $count" else null)
+    val detail = listOfNotNull(memberName, if (showTime) Format.humanize(dose.slot) else null).joinToString(" · ")
+    InfoLine(title, detail = detail, value = if (showTime) dose.time else null)
 }
 
 @Composable

@@ -24,7 +24,7 @@ export function age(birthDate: string | null): string {
   return `${dayjs().diff(dayjs(birthDate), "month")} mo`;
 }
 
-/** A record's display name: its title, else its diagnosis, else its type. */
+/** A record's display name: its title, else its diagnosis, else its type (as the server's recordTitle). */
 export const recordTitle = (r: { title: string | null; diagnosis: string | null; recordType: string }) =>
   r.title || r.diagnosis || humanize(r.recordType);
 
