@@ -46,7 +46,7 @@ const PAGES: Array<NavDestination & { element: ReactNode; path?: string }> = [
   { label: "Home", icon: House, to: "/home", primary: true, element: <DashboardPage /> },
   { label: "Members", icon: Users, to: "/members", primary: true, element: <MembersPage /> },
   { label: "Medicines", icon: Pill, to: "/schedule", primary: true, element: <SchedulePage /> },
-  { label: "Providers", icon: Hospital, to: "/providers", primary: true, element: <ProvidersPage /> },
+  { label: "Doctors", icon: Hospital, to: "/providers", primary: true, element: <ProvidersPage /> },
   { label: "Reminders", icon: BellRing, to: "/reminders", primary: true, element: <RemindersPage /> },
   { label: "Notifications", icon: Bell, to: "/notifications", primary: true, element: <NotificationsPage /> },
   { label: "Storage", icon: HardDrive, to: "/storage", element: <Storage /> },

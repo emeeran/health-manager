@@ -25,6 +25,8 @@ import { fromLocalInput, humanize, toLocalInput } from "../lib/format";
 export interface FieldSpec {
   name: string;
   label: string;
+  /** A label that depends on the other values (falls back to `label`). */
+  labelFor?: (values: Record<string, string>) => string;
   type?: "text" | "textarea" | "date" | "time" | "datetime" | "number" | "select" | "checkbox" | "list" | "slots" | "files";
   required?: boolean;
   /** select: values (labels humanized) or [value, label] pairs. */
@@ -274,7 +276,7 @@ function FormBody({
     const missing: Record<string, string[]> = {};
     for (const f of fields) {
       if (f.required && f.type !== "checkbox" && !(values[f.name] ?? "").trim() && (!f.when || f.when(values))) {
-        missing[f.name] = [`${f.label} is required`];
+        missing[f.name] = [`${f.labelFor?.(values) ?? f.label} is required`];
       }
     }
     if (Object.keys(missing).length) {
@@ -322,7 +324,7 @@ function FormBody({
               ) : (
                 <>
                   <Label htmlFor={f.name} className="text-sm font-medium">
-                    {f.label}
+                    {f.labelFor?.(values) ?? f.label}
                     {f.required && <span className="text-destructive"> *</span>}
                   </Label>
                   <FieldInput
