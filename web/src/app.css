@@ -3,3 +3,35 @@
  * only in web/src would otherwise never be generated. */
 @import "@groot/shell/index.css";
 @source ".";
+
+/* Grey palette (src/lib/palette.ts): neutral mid-grey surfaces in place of
+ * the shell's warm near-white / near-black ones. */
+:root.grey:not(.dark) {
+  --background: oklch(0.9 0 0);
+  --card: oklch(0.95 0 0);
+  --popover: oklch(0.95 0 0);
+  --secondary: oklch(0.86 0 0);
+  --muted: oklch(0.86 0 0);
+  --accent: oklch(0.86 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --border: oklch(0.78 0 0);
+  --input: oklch(0.78 0 0);
+  --sidebar: oklch(0.86 0 0);
+  --sidebar-accent: oklch(0.8 0 0);
+  --sidebar-border: oklch(0.78 0 0);
+}
+
+.dark.grey {
+  --background: oklch(0.32 0 0);
+  --card: oklch(0.37 0 0);
+  --popover: oklch(0.37 0 0);
+  --secondary: oklch(0.43 0 0);
+  --muted: oklch(0.43 0 0);
+  --accent: oklch(0.43 0 0);
+  --muted-foreground: oklch(0.78 0 0);
+  --border: oklch(0.991 0 0 / 12%);
+  --input: oklch(0.991 0 0 / 14%);
+  --sidebar: oklch(0.28 0 0);
+  --sidebar-accent: oklch(0.991 0 0 / 10%);
+  --sidebar-border: oklch(0.991 0 0 / 12%);
+}

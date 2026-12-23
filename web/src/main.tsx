@@ -7,9 +7,11 @@ import App from "./App";
 import "@fontsource-variable/inter";
 import "./app.css";
 import { initTheme } from "@groot/shell/lib/theme";
+import { initPalette } from "./lib/palette";
 import { ShellQueryProvider, createShellQueryClient } from "@groot/shell/lib/query-client";
 
 initTheme();
+initPalette();
 
 // After a deploy, a tab still running the old bundle asks for chunks that no
 // longer exist. Reload once to pick up the new build instead of breaking.

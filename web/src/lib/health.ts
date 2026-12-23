@@ -91,7 +91,6 @@ export const conditionFields: FieldSpec[] = [
   { name: "status", label: "Status", type: "select", options: ["active", "chronic", "resolved"], required: true },
   { name: "onsetDate", label: "Onset", type: "date" },
   { name: "resolutionDate", label: "Resolved on", type: "date", when: (v) => v.status === "resolved" },
-  { name: "icd10Code", label: "ICD-10 code" },
   { name: "trackedLabs", label: "Tracked lab tests", type: "list", placeholder: "HbA1c, Fasting glucose", hint: "Charted on the condition page", wide: true },
   { name: "notes", label: "Notes", type: "textarea" },
 ];
@@ -113,7 +112,7 @@ export function uploadAttachments(recordId: number, files: File[]) {
  *   Clinical notes
  *              Upload
  *
- * Title, time, provider, condition, tags, prescription and summary stay on
+ * Title, time, doctor (from the list), condition, tags, prescription and summary stay on
  * the record (and in the API) but are not edited here. `upload` sends the
  * chosen files once the record is saved; without it there is no Upload.
  */
@@ -178,7 +177,7 @@ export const labFields: FieldSpec[] = [
 export const vitalFields: FieldSpec[] = [
   { name: "vitalType", label: "Measurement", type: "select", options: VITAL_TYPES, required: true },
   { name: "measuredAt", label: "When", type: "datetime", required: true },
-  { name: "value", label: "Value", type: "number", required: true, hint: "Systolic for blood pressure" },
+  { name: "value", label: "Value", labelFor: (v) => (v.vitalType === "blood_pressure" ? "Systolic" : "Value"), type: "number", required: true },
   { name: "valueSecondary", label: "Diastolic", type: "number", when: (v) => v.vitalType === "blood_pressure", required: true },
   { name: "glucoseContext", label: "Context", type: "select", options: ["fasting", "post_prandial", "random"], when: (v) => v.vitalType === "blood_glucose" },
   { name: "unit", label: "Unit", placeholder: "default" },
@@ -189,7 +188,7 @@ export function appointmentFields(providers?: Provider[]): FieldSpec[] {
   return [
     { name: "title", label: "Title", required: true, placeholder: "Dental cleaning" },
     { name: "scheduledAt", label: "When", type: "datetime", required: true },
-    { name: "providerId", label: "Provider", type: "select", numeric: true, options: ids(providers) },
+    { name: "providerId", label: "Doctor", type: "select", numeric: true, options: ids(providers) },
     { name: "status", label: "Status", type: "select", options: ["scheduled", "completed", "cancelled"], required: true },
     { name: "location", label: "Location", wide: true },
     { name: "notes", label: "Notes", type: "textarea" },

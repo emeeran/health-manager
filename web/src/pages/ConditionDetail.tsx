@@ -48,7 +48,6 @@ export function ConditionDetailPage() {
         <DataFields>
           <DataField label="Onset">{c.onsetDate ? formatDate(c.onsetDate) : "—"}</DataField>
           <DataField label="Resolved">{c.resolutionDate ? formatDate(c.resolutionDate) : "—"}</DataField>
-          <DataField label="ICD-10">{c.icd10Code ?? "—"}</DataField>
           <DataField label="Tracked tests">{c.trackedLabs?.length ? c.trackedLabs.join(", ") : "—"}</DataField>
         </DataFields>
         {c.notes && (

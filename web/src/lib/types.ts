@@ -48,7 +48,6 @@ export interface CareTeamEntry {
 
 export interface Condition extends MemberRow {
   name: string;
-  icd10Code: string | null;
   status: "active" | "chronic" | "resolved";
   onsetDate: DateOnly | null;
   resolutionDate: DateOnly | null;
