@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { Palette as PaletteIcon } from "lucide-react";
 import { Card, CardContent } from "@groot/ui/card";
 import { Text } from "@groot/ui/typography";
@@ -73,14 +73,25 @@ export function useGreyDestination(): NavDestination {
     : { label: "Grey theme", icon: PaletteIcon, to: "/theme/grey" };
 }
 
-/** The /theme/:palette route: applies it, then goes back (or home). */
-export function PaletteRoute() {
-  const { palette } = useParams();
+/**
+ * The /theme/grey and /theme/default routes: apply the palette once, then go
+ * back to the page the row was chosen on (or Home). The history entry is
+ * marked done, so reaching it again with Forward only goes back: it never
+ * re-applies a palette that has changed since.
+ */
+export function PaletteRoute({ palette }: { palette: Palette }) {
   const navigate = useNavigate();
+  const ran = useRef(false);
   useEffect(() => {
-    setPalette(palette === "grey" ? "grey" : "default");
-    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
-    if (idx > 0) navigate(-1);
+    // Strict Mode runs the effect twice per mount; navigate back only once.
+    if (ran.current) return;
+    ran.current = true;
+    const state = (window.history.state ?? {}) as { idx?: number; paletteApplied?: boolean };
+    if (!state.paletteApplied) {
+      setPalette(palette);
+      window.history.replaceState({ ...state, paletteApplied: true }, "");
+    }
+    if ((state.idx ?? 0) > 0) navigate(-1);
     else navigate("/home", { replace: true });
   }, [palette, navigate]);
   return null;
