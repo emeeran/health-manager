@@ -132,7 +132,8 @@ function App() {
                     }
                   />
                 ))}
-                <Route path="theme/:palette" element={<PaletteRoute />} />
+                <Route path="theme/grey" element={<PaletteRoute palette="grey" />} />
+                <Route path="theme/default" element={<PaletteRoute palette="default" />} />
                 <Route path="members/:memberId" element={<MemberDetailPage />} />
                 <Route path="members/:memberId/records/:recordId" element={<RecordDetailPage />} />
                 <Route path="members/:memberId/conditions/:conditionId" element={<ConditionDetailPage />} />

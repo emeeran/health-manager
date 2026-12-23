@@ -28,6 +28,10 @@ export function age(birthDate: string | null): string {
 export const recordTitle = (r: { title: string | null; diagnosis: string | null; recordType: string }) =>
   r.title || r.diagnosis || humanize(r.recordType);
 
+/** A record's doctor: the one chosen from the care team, else a typed name (older records). */
+export const recordDoctor = (r: { providerId: number | null; doctorName: string | null }, names: Map<number, string>) =>
+  (r.providerId != null ? names.get(r.providerId) : undefined) || r.doctorName || "";
+
 export function today(): string {
   return dayjs().format("YYYY-MM-DD");
 }

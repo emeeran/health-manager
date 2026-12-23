@@ -106,22 +106,34 @@ export function uploadAttachments(recordId: number, files: File[]) {
  * The record form, two columns:
  *
  *   Date               Review
- *   Type               Doctor
+ *   Type               Doctor (from the member's care team)
  *   Complaint / reason
  *   Investigations     Diagnosis
  *   Clinical notes
  *              Upload
  *
- * Title, time, doctor (from the list), condition, tags, prescription and summary stay on
- * the record (and in the API) but are not edited here. `upload` sends the
- * chosen files once the record is saved; without it there is no Upload.
+ * `doctors` is the member's care team (plus, when editing, the record's own
+ * doctor if it has since left it). Title, time, a typed doctor name,
+ * condition, tags, prescription and summary stay on the record (and in the
+ * API) but are not edited here. `upload` sends the chosen files once the
+ * record is saved; without it there is no Upload.
  */
-export function recordFields(upload?: (recordId: number, files: File[]) => Promise<unknown>): FieldSpec[] {
+export function recordFields(
+  doctors: Provider[] | undefined,
+  upload?: (recordId: number, files: File[]) => Promise<unknown>,
+): FieldSpec[] {
   const fields: FieldSpec[] = [
     { name: "recordDate", label: "Date", type: "date", required: true },
     { name: "reviewDate", label: "Review", type: "date", hint: "Follow-up review date" },
     { name: "recordType", label: "Type", type: "select", options: RECORD_TYPES, required: true },
-    { name: "doctorName", label: "Doctor" },
+    {
+      name: "providerId",
+      label: "Doctor",
+      type: "select",
+      numeric: true,
+      options: ids(doctors),
+      hint: doctors && doctors.length === 0 ? "Add doctors to this member's care team first" : undefined,
+    },
     { name: "complaint", label: "Complaint / reason", type: "textarea", half: true },
     { name: "investigations", label: "Investigations", type: "textarea", half: true, newRow: true },
     { name: "diagnosis", label: "Diagnosis", type: "textarea", half: true },

@@ -12,7 +12,7 @@ import { apiClient } from "@groot/shell/lib/api";
 import { useAction } from "@groot/shell/lib/feedback";
 import { PageLayout } from "@groot/shell/components/layout/PageLayout";
 import { ResourceForm } from "../components/ResourceForm";
-import { HEALTH, crud, recordFields, uploadAttachments, useConditions, useMember, useProviders, useRecord } from "../lib/health";
+import { HEALTH, crud, recordFields, uploadAttachments, useCareTeam, useConditions, useMember, useProviders, useRecord } from "../lib/health";
 import { formatBytes } from "@groot/shell/lib/utils";
 import { formatDate, humanize, recordTitle } from "../lib/format";
 import { MemberCrumbs } from "./MemberDetail";
@@ -25,6 +25,7 @@ export function RecordDetailPage() {
   const member = useMember(memberId);
   const record = useRecord(memberId, id);
   const providers = useProviders();
+  const careTeam = useCareTeam(memberId);
   const conditions = useConditions(memberId);
   const [editing, setEditing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -75,6 +76,9 @@ export function RecordDetailPage() {
     ["Summary", r.summary],
   ];
   const title = recordTitle(r);
+  // The care team, plus the record's own doctor if it has left the team, so editing keeps it.
+  const doctors = careTeam.data?.map((e) => e.provider);
+  if (doctors && provider && !doctors.some((d) => d.id === provider.id)) doctors.push(provider);
 
   return (
     <PageLayout
@@ -98,7 +102,7 @@ export function RecordDetailPage() {
             {formatDate(r.recordDate)} {r.recordTime}
           </DataField>
           <DataField label="Review">{r.reviewDate ? formatDate(r.reviewDate) : "—"}</DataField>
-          <DataField label="Doctor">{r.doctorName || provider?.name || "—"}</DataField>
+          <DataField label="Doctor">{provider?.name || r.doctorName || "—"}</DataField>
           <DataField label="Condition">
             {condition ? <Link className="text-primary underline" to={`/members/${memberId}/conditions/${condition.id}`}>{condition.name}</Link> : "—"}
           </DataField>
@@ -173,7 +177,7 @@ export function RecordDetailPage() {
         open={editing}
         onOpenChange={setEditing}
         title="Edit record"
-        fields={recordFields()}
+        fields={recordFields(doctors)}
         row={r as unknown as Record<string, unknown>}
         action={save}
       />
