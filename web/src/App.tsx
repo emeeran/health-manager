@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { NuqsAdapter } from "nuqs/adapters/react-router";
 import {
   Bell,
@@ -22,7 +22,7 @@ import { type NavDestination, type ShellConfig, ShellProvider } from "@groot/she
 import { Storage } from "@groot/shell/pages/storage/Storage";
 import { Jobs, JobDetail } from "@groot/jobs/client";
 import { DEFAULT_SETTINGS_SECTIONS, Settings } from "@groot/shell/pages/settings/Settings";
-import { AppearanceSettings } from "./components/AppearanceSettings";
+import { AppearanceSettings, PaletteRoute, useGreyDestination } from "./components/AppearanceSettings";
 import { Login } from "@groot/shell/pages/auth/Login";
 import { Setup } from "@groot/shell/pages/auth/Setup";
 import { GrootUIProvider } from "@groot/ui/provider";
@@ -92,6 +92,9 @@ const SHELL_CONFIG: ShellConfig = {
 
 function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
+  // The Grey theme row sits in the account menu and ⌘K after the pages.
+  const grey = useGreyDestination();
+  const config = useMemo<ShellConfig>(() => ({ ...SHELL_CONFIG, nav: [...PAGES, grey] }), [grey.to]);
 
   useEffect(() => {
     checkAuth();
@@ -101,7 +104,7 @@ function App() {
     <BrowserRouter>
       <NuqsAdapter>
         <GrootUIProvider>
-          <ShellProvider config={SHELL_CONFIG}>
+          <ShellProvider config={config}>
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/setup" element={<Setup />} />
@@ -129,6 +132,7 @@ function App() {
                     }
                   />
                 ))}
+                <Route path="theme/:palette" element={<PaletteRoute />} />
                 <Route path="members/:memberId" element={<MemberDetailPage />} />
                 <Route path="members/:memberId/records/:recordId" element={<RecordDetailPage />} />
                 <Route path="members/:memberId/conditions/:conditionId" element={<ConditionDetailPage />} />
