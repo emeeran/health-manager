@@ -212,7 +212,7 @@ export interface EmergencyCard {
 }
 
 export interface TimelineItem {
-  kind: "record" | "lab" | "vital" | "appointment";
+  kind: "record" | "lab" | "appointment";
   date: DateOnly;
   title: string;
   item: HealthRecord | LabResult | Vital | Appointment;

@@ -1,0 +1,98 @@
+{
+  "data": {
+    "members": [
+      {
+        "member": {
+          "address": null,
+          "birthDate": "1980-04-02",
+          "bloodGroup": null,
+          "createdAt": "2026-03-01T12:00:00.000Z",
+          "emergencyContactName": "Ravi Rao",
+          "emergencyContactPhone": "98450 54321",
+          "familyMedicalHistory": null,
+          "id": 1,
+          "medicalHistory": null,
+          "name": "Asha Rao",
+          "notes": null,
+          "phone": "98450 12345",
+          "relationship": "self",
+          "sex": "female",
+          "updatedAt": "2026-03-01T12:00:00.000Z"
+        },
+        "activeConditions": 1,
+        "activeMedications": 1,
+        "allergies": 1,
+        "lastVisit": "2026-02-20",
+        "abnormalLabs": 1
+      }
+    ],
+    "today": {
+      "date": "2026-03-01",
+      "doses": [
+        {
+          "medicationId": 1,
+          "memberId": 1,
+          "medicine": "Metformin",
+          "dosage": "500 mg",
+          "slot": "breakfast",
+          "time": "09:30"
+        }
+      ],
+      "prn": []
+    },
+    "upcomingAppointments": [
+      {
+        "createdAt": "2026-03-01T12:00:00.000Z",
+        "id": 1,
+        "location": "City Clinic",
+        "memberId": 1,
+        "notes": null,
+        "providerId": 1,
+        "recordId": null,
+        "scheduledAt": "2026-03-05T12:00:00.000Z",
+        "status": "scheduled",
+        "title": "Diabetes review",
+        "updatedAt": "2026-03-01T12:00:00.000Z"
+      }
+    ],
+    "dueReminders": [
+      {
+        "createdAt": "2026-03-01T12:00:00.000Z",
+        "done": false,
+        "id": 1,
+        "memberId": null,
+        "notes": null,
+        "notifiedAt": null,
+        "remindAt": "2026-03-01T03:30:00.000Z",
+        "repeat": "none",
+        "title": "Book HbA1c test",
+        "updatedAt": "2026-03-01T12:00:00.000Z"
+      }
+    ],
+    "recentRecords": [
+      {
+        "attachments": [],
+        "clinicalData": null,
+        "conditionId": 1,
+        "createdAt": "2026-03-01T12:00:00.000Z",
+        "diagnosis": null,
+        "doctorName": null,
+        "id": 1,
+        "investigations": null,
+        "memberId": 1,
+        "prescriptionText": null,
+        "providerId": 1,
+        "recordDate": "2026-02-20",
+        "recordTime": null,
+        "recordType": "doctor_visit",
+        "summary": null,
+        "tags": null,
+        "title": "Quarterly check-up",
+        "updatedAt": "2026-03-01T12:00:00.000Z"
+      }
+    ],
+    "unreadNotifications": 1
+  },
+  "success": true
+}
+

@@ -160,7 +160,8 @@ private fun DashboardList(d: Dashboard, onOpenMember: (Long) -> Unit) {
                 SectionCard(stringResource(R.string.home_recent_records)) {
                     d.recentRecords.forEach { r ->
                         InfoLine(
-                            r.title.ifBlank { Format.humanize(r.recordType) },
+                            // The server's recordTitle rule: title, else diagnosis, else type.
+                            r.title.ifBlank { r.diagnosis.ifBlank { Format.humanize(r.recordType) } },
                             detail = listOfNotNull(names[r.memberId], Format.humanize(r.recordType)).joinToString(" · "),
                             value = Format.date(r.recordDate),
                             onClick = { onOpenMember(r.memberId) },

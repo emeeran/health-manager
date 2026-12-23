@@ -1,7 +1,7 @@
 package app
 
-// Views built across resources: lab trends, the condition page, the dose
-// schedule and the dashboard.
+// Views built across resources: lab history (trends, the condition page's
+// tracked tests, the dashboard's abnormal count) and the dashboard.
 
 import (
 	"context"
@@ -45,33 +45,41 @@ type TrendSeries struct {
 	Latest   TrendPoint   `json:"latest"`
 }
 
-// trends groups a member's dated numeric labs by test.
-func (h *Health) trends(ctx context.Context, memberID int64) ([]TrendSeries, error) {
-	rows, err := h.DB.QueryContext(ctx, `SELECT id, test_name, units, value_num, flag, result_date, ref_low, ref_high
-		FROM lab_results WHERE member_id = ? AND value_num IS NOT NULL AND result_date IS NOT NULL
-		ORDER BY result_date, id`, memberID)
+// labHistory is a member's numeric lab values grouped by test (testKey),
+// alphabetical. It is the one place that decides which values are the same
+// test and which is the latest: trends, the condition page and the
+// dashboard's abnormal count all read it.
+//
+// Undated values count as the oldest: they are the latest only for a test
+// with no dated value, and they are never charted.
+func (h *Health) labHistory(ctx context.Context, memberID int64) ([]*TrendSeries, error) {
+	rows, err := h.DB.QueryContext(ctx, `SELECT id, test_name, units, value_num, flag, COALESCE(result_date, ''), ref_low, ref_high
+		FROM lab_results WHERE member_id = ? AND value_num IS NOT NULL
+		ORDER BY COALESCE(result_date, ''), id`, memberID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	byKey := map[string]*TrendSeries{}
-	var order []string
+	var out []*TrendSeries
 	for rows.Next() {
 		var p TrendPoint
 		var name string
-		var units, flag *string
-		if err := rows.Scan(&p.LabID, &name, &units, &p.Value, &flag, &p.Date, &p.Low, &p.High); err != nil {
+		var units *string
+		if err := rows.Scan(&p.LabID, &name, &units, &p.Value, &p.Flag, &p.Date, &p.Low, &p.High); err != nil {
 			return nil, err
 		}
-		p.Flag = flag
 		k := testKey(name)
 		s, ok := byKey[k]
 		if !ok {
-			s = &TrendSeries{}
+			s = &TrendSeries{Points: []TrendPoint{}}
 			byKey[k] = s
-			order = append(order, k)
+			out = append(out, s)
 		}
-		s.TestName, s.Points, s.Latest = name, append(s.Points, p), p
+		s.TestName, s.Latest = name, p
+		if p.Date != "" {
+			s.Points = append(s.Points, p)
+		}
 		if units != nil {
 			s.Units = units
 		}
@@ -79,12 +87,35 @@ func (h *Health) trends(ctx context.Context, memberID int64) ([]TrendSeries, err
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	out := make([]TrendSeries, 0, len(order))
-	for _, k := range order {
-		out = append(out, *byKey[k])
-	}
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].TestName) < strings.ToLower(out[j].TestName) })
 	return out, nil
+}
+
+// trends is the charted part of labHistory: tests with dated values.
+func (h *Health) trends(ctx context.Context, memberID int64) ([]TrendSeries, error) {
+	all, err := h.labHistory(ctx, memberID)
+	if err != nil {
+		return nil, err
+	}
+	out := []TrendSeries{}
+	for _, s := range all {
+		if len(s.Points) > 0 {
+			out = append(out, *s)
+		}
+	}
+	return out, nil
+}
+
+// abnormalTests counts the tests whose latest value is outside its range.
+func (h *Health) abnormalTests(ctx context.Context, memberID int64) (int, error) {
+	all, err := h.labHistory(ctx, memberID)
+	n := 0
+	for _, s := range all {
+		if f := s.Latest.Flag; f != nil && (*f == "low" || *f == "high") {
+			n++
+		}
+	}
+	return n, err
 }
 
 func (h *Health) labTrends(w http.ResponseWriter, r *http.Request, m map[string]any) error {
@@ -140,98 +171,6 @@ func (h *Health) conditionOverview(w http.ResponseWriter, r *http.Request, m map
 	return api.Send(w, ov)
 }
 
-// activeMeds loads the active medications of a member (every member's when 0).
-func (h *Health) activeMeds(ctx context.Context, memberID int64) ([]Med, error) {
-	q := `SELECT id, member_id, medicine, COALESCE(dosage, ''), schedule_type, schedule,
-		COALESCE(start_date, ''), COALESCE(end_date, '') FROM medications WHERE status = 'active'`
-	args := []any{}
-	if memberID != 0 {
-		q += ` AND member_id = ?`
-		args = append(args, memberID)
-	}
-	rows, err := h.DB.QueryContext(ctx, q+` ORDER BY medicine COLLATE NOCASE`, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var meds []Med
-	for rows.Next() {
-		var m Med
-		var sched string
-		if err := rows.Scan(&m.ID, &m.MemberID, &m.Medicine, &m.Dosage, &m.ScheduleType, &sched, &m.StartDate, &m.EndDate); err != nil {
-			return nil, err
-		}
-		m.Schedule, _ = parseSchedule(sched)
-		meds = append(meds, m)
-	}
-	return meds, rows.Err()
-}
-
-// DaySchedule is the doses due on a date, plus the as-needed medicines.
-type DaySchedule struct {
-	Date  string `json:"date"`
-	Doses []Dose `json:"doses"`
-	PRN   []Dose `json:"prn"` // one entry per PRN medicine; slot and time are empty
-}
-
-func (h *Health) daySchedule(ctx context.Context, memberID int64, day time.Time) (DaySchedule, error) {
-	meds, err := h.activeMeds(ctx, memberID)
-	if err != nil {
-		return DaySchedule{}, err
-	}
-	out := DaySchedule{Date: day.Format(time.DateOnly), Doses: []Dose{}, PRN: []Dose{}}
-	for _, m := range meds {
-		if m.ScheduleType == "prn" {
-			d := Dose{MedicationID: m.ID, MemberID: m.MemberID, Medicine: m.Medicine}
-			if m.Dosage != "" {
-				d.Dosage = &m.Dosage
-			}
-			out.PRN = append(out.PRN, d)
-			continue
-		}
-		out.Doses = append(out.Doses, expandDay(m, day)...)
-	}
-	sort.SliceStable(out.Doses, func(i, j int) bool { return out.Doses[i].Time < out.Doses[j].Time })
-	return out, nil
-}
-
-// queryDay reads ?date= (default today).
-func (h *Health) queryDay(r *http.Request) (time.Time, error) {
-	v := r.URL.Query().Get("date")
-	if v == "" {
-		return h.today(), nil
-	}
-	t, err := time.Parse(time.DateOnly, v)
-	if err != nil {
-		return time.Time{}, api.Invalid("date", "Expected a date (YYYY-MM-DD)")
-	}
-	return t, nil
-}
-
-func (h *Health) memberSchedule(w http.ResponseWriter, r *http.Request, m map[string]any) error {
-	day, err := h.queryDay(r)
-	if err != nil {
-		return err
-	}
-	s, err := h.daySchedule(r.Context(), m["id"].(int64), day)
-	if err != nil {
-		return err
-	}
-	return api.Send(w, s)
-}
-
-func (h *Health) schedule(w http.ResponseWriter, r *http.Request) error {
-	day, err := h.queryDay(r)
-	if err != nil {
-		return err
-	}
-	s, err := h.daySchedule(r.Context(), 0, day)
-	if err != nil {
-		return err
-	}
-	return api.Send(w, s)
-}
-
 // MemberSummary is a member's line on the dashboard.
 type MemberSummary struct {
 	Member            map[string]any `json:"member"`
@@ -266,13 +205,12 @@ func (h *Health) dashboard(w http.ResponseWriter, r *http.Request) error {
 			(SELECT COUNT(*) FROM conditions WHERE member_id = ?1 AND status != 'resolved'),
 			(SELECT COUNT(*) FROM medications WHERE member_id = ?1 AND status = 'active'),
 			(SELECT COUNT(*) FROM allergies WHERE member_id = ?1),
-			(SELECT MAX(record_date) FROM records WHERE member_id = ?1),
-			(SELECT COUNT(*) FROM lab_results l WHERE member_id = ?1 AND flag IN ('low', 'high')
-				AND NOT EXISTS (SELECT 1 FROM lab_results n WHERE n.member_id = l.member_id AND n.test_name = l.test_name
-					AND n.value_num IS NOT NULL
-					AND (COALESCE(n.result_date, '') > COALESCE(l.result_date, '') OR COALESCE(n.result_date, '') = COALESCE(l.result_date, '') AND n.id > l.id)))`,
-			id).Scan(&s.ActiveConditions, &s.ActiveMedications, &s.Allergies, &s.LastVisit, &s.AbnormalLabs)
+			(SELECT MAX(record_date) FROM records WHERE member_id = ?1)`,
+			id).Scan(&s.ActiveConditions, &s.ActiveMedications, &s.Allergies, &s.LastVisit)
 		if err != nil {
+			return err
+		}
+		if s.AbnormalLabs, err = h.abnormalTests(ctx, id.(int64)); err != nil {
 			return err
 		}
 		d.Members = append(d.Members, s)

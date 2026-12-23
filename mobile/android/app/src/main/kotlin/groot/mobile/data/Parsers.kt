@@ -58,7 +58,7 @@ internal fun parseDashboard(o: JSONObject): Dashboard {
             Reminder(it.longOrNull("memberId"), it.text("title"), it.text("remindAt"))
         },
         recentRecords = o.optJSONArray("recentRecords").list {
-            RecordSummary(it.getLong("memberId"), it.text("title"), it.text("recordType"), it.text("recordDate"))
+            RecordSummary(it.getLong("memberId"), it.text("title"), it.text("diagnosis"), it.text("recordType"), it.text("recordDate"))
         },
         unreadNotifications = o.optInt("unreadNotifications"),
     )

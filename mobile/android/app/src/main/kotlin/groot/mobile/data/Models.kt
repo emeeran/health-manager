@@ -47,6 +47,7 @@ data class Reminder(
 data class RecordSummary(
     val memberId: Long,
     val title: String,
+    val diagnosis: String,
     val recordType: String,
     val recordDate: String,
 )

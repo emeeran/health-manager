@@ -23,6 +23,7 @@ import (
 	"database/sql"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/emeeran/health-manager/groot/core/api"
@@ -61,14 +62,8 @@ func NewHealth(db *sql.DB, now func() time.Time, files storage.Adapter, loc *tim
 		row["attachments"] = files
 		return err
 	}
-	// Deleting a member or a record removes its files from storage too
-	// (the rows go by ON DELETE CASCADE).
-	h.Members.beforeDelete = func(ctx context.Context, id int64) (func(), error) {
-		return h.fileCleanup(ctx, `SELECT a.storage_key FROM attachments a JOIN records r ON r.id = a.record_id WHERE r.member_id = ?`, id)
-	}
-	h.Records.beforeDelete = func(ctx context.Context, id int64) (func(), error) {
-		return h.fileCleanup(ctx, `SELECT storage_key FROM attachments WHERE record_id = ?`, id)
-	}
+	h.Members.beforeDelete = h.memberFilesCleanup
+	h.Records.beforeDelete = h.recordFilesCleanup
 	return h
 }
 
@@ -253,7 +248,7 @@ func (h *Health) emergency(w http.ResponseWriter, r *http.Request, m map[string]
 
 // TimelineItem is one dated event in a member's history.
 type TimelineItem struct {
-	Kind  string         `json:"kind"` // record | lab | vital | appointment
+	Kind  string         `json:"kind"` // record | lab | appointment
 	Date  string         `json:"date"` // YYYY-MM-DD, local
 	Title string         `json:"title"`
 	Item  map[string]any `json:"item"`
@@ -267,14 +262,7 @@ func (h *Health) timeline(w http.ResponseWriter, r *http.Request, m map[string]a
 		return err
 	}
 	for _, rec := range records {
-		title := strOf(rec["title"])
-		if title == "" {
-			title = strOf(rec["diagnosis"])
-		}
-		if title == "" {
-			title = recordTypeLabel(strOf(rec["recordType"]))
-		}
-		out = append(out, TimelineItem{Kind: "record", Date: strOf(rec["recordDate"]), Title: title, Item: rec})
+		out = append(out, TimelineItem{Kind: "record", Date: strOf(rec["recordDate"]), Title: recordTitle(rec), Item: rec})
 	}
 	labs, err := h.Labs.List(ctx, id)
 	if err != nil {
@@ -303,41 +291,19 @@ func (h *Health) localDate(v any) string {
 	return ""
 }
 
-func recordTypeLabel(t string) string {
-	switch t {
-	case "doctor_visit":
-		return "Doctor visit"
-	case "eye_checkup":
-		return "Eye checkup"
-	case "lab_test":
-		return "Lab test"
+// recordTitle is a record's display name: its title, else its diagnosis,
+// else its type ("doctor_visit" -> "Doctor visit"). The web's recordTitle
+// and Android's RecordSummary.displayTitle follow the same rule.
+func recordTitle(rec map[string]any) string {
+	if t := strOf(rec["title"]); t != "" {
+		return t
 	}
-	return "Record"
-}
-
-// fileCleanup collects the storage keys query finds for id and returns a
-// func deleting them, to run once the rows are gone.
-func (h *Health) fileCleanup(ctx context.Context, query string, id int64) (func(), error) {
-	rows, err := h.DB.QueryContext(ctx, query, id)
-	if err != nil {
-		return nil, err
+	if d := strOf(rec["diagnosis"]); d != "" {
+		return d
 	}
-	defer rows.Close()
-	var keys []string
-	for rows.Next() {
-		var k string
-		if err := rows.Scan(&k); err != nil {
-			return nil, err
-		}
-		keys = append(keys, k)
+	t := strings.ReplaceAll(strOf(rec["recordType"]), "_", " ")
+	if t == "" {
+		return ""
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return func() {
-		if len(keys) > 0 {
-			// A file left behind is harmless; the row is what matters.
-			_ = h.Files.Delete(context.WithoutCancel(ctx), keys)
-		}
-	}, nil
+	return strings.ToUpper(t[:1]) + t[1:]
 }

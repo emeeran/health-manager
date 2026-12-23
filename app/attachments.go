@@ -253,3 +253,41 @@ func (h *Health) deleteAttachment(w http.ResponseWriter, r *http.Request) error 
 	_ = h.Files.Delete(context.WithoutCancel(r.Context()), []string{key})
 	return api.NoContent(w)
 }
+
+// memberFilesCleanup and recordFilesCleanup are the members' and records'
+// beforeDelete: they collect the files of the row about to go and return a
+// func deleting them once it has (the attachment rows go by ON DELETE CASCADE).
+func (h *Health) memberFilesCleanup(ctx context.Context, memberID int64) (func(), error) {
+	return h.fileCleanup(ctx, `SELECT a.storage_key FROM attachments a JOIN records r ON r.id = a.record_id WHERE r.member_id = ?`, memberID)
+}
+
+func (h *Health) recordFilesCleanup(ctx context.Context, recordID int64) (func(), error) {
+	return h.fileCleanup(ctx, `SELECT storage_key FROM attachments WHERE record_id = ?`, recordID)
+}
+
+// fileCleanup collects the storage keys query finds for id and returns a
+// func deleting them, to run once the rows are gone.
+func (h *Health) fileCleanup(ctx context.Context, query string, id int64) (func(), error) {
+	rows, err := h.DB.QueryContext(ctx, query, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var keys []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		keys = append(keys, k)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return func() {
+		if len(keys) > 0 {
+			// A file left behind is harmless; the row is what matters.
+			_ = h.Files.Delete(context.WithoutCancel(ctx), keys)
+		}
+	}, nil
+}

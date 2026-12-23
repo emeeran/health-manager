@@ -1,0 +1,49 @@
+{
+  "data": [
+    {
+      "kind": "appointment",
+      "date": "2026-03-05",
+      "title": "Diabetes review",
+      "item": {
+        "createdAt": "2026-03-01T12:00:00.000Z",
+        "id": 1,
+        "location": "City Clinic",
+        "memberId": 1,
+        "notes": null,
+        "providerId": 1,
+        "recordId": null,
+        "scheduledAt": "2026-03-05T12:00:00.000Z",
+        "status": "scheduled",
+        "title": "Diabetes review",
+        "updatedAt": "2026-03-01T12:00:00.000Z"
+      }
+    },
+    {
+      "kind": "record",
+      "date": "2026-02-20",
+      "title": "Quarterly check-up",
+      "item": {
+        "attachments": [],
+        "clinicalData": null,
+        "conditionId": 1,
+        "createdAt": "2026-03-01T12:00:00.000Z",
+        "diagnosis": null,
+        "doctorName": null,
+        "id": 1,
+        "investigations": null,
+        "memberId": 1,
+        "prescriptionText": null,
+        "providerId": 1,
+        "recordDate": "2026-02-20",
+        "recordTime": null,
+        "recordType": "doctor_visit",
+        "summary": null,
+        "tags": null,
+        "title": "Quarterly check-up",
+        "updatedAt": "2026-03-01T12:00:00.000Z"
+      }
+    }
+  ],
+  "success": true
+}
+

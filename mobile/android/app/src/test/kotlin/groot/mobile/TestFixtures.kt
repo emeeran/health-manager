@@ -66,7 +66,7 @@ val sampleDashboard = Dashboard(
     prn = listOf(Dose(2, "Paracetamol", "650 mg", "", "")),
     appointments = listOf(Appointment(1, "Diabetes review", "2026-12-24T05:00:00.000Z", "City Clinic")),
     dueReminders = listOf(Reminder(1, "Book HbA1c test", "2026-12-22T03:30:00.000Z")),
-    recentRecords = listOf(RecordSummary(1, "Quarterly check-up", "consultation", "2026-12-01")),
+    recentRecords = listOf(RecordSummary(1, "Quarterly check-up", "", "consultation", "2026-12-01")),
     unreadNotifications = 2,
 )
 
