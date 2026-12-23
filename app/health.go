@@ -8,7 +8,7 @@ package app
 //	  medications,labs,vitals,appointments}             CRUD, member-scoped
 //	/members/{memberId}/providers[/{providerId}]        care team (GET, PUT {uhid}, DELETE)
 //	/members/{memberId}/emergency                       emergency card
-//	/members/{memberId}/timeline                        records, labs, vitals, appointments by date
+//	/members/{memberId}/timeline                        records, unlinked labs, appointments by date
 //	/members/{memberId}/labs/trends                     numeric lab series per test
 //	/members/{memberId}/conditions/{id}/overview        condition + linked records, medicines, labs
 //	/members/{memberId}/schedule?date=                  doses due that day
@@ -80,9 +80,9 @@ func (h *Health) today() time.Time {
 
 // Register mounts the routes on rt (behind the session guard).
 func (h *Health) Register(rt *api.Router) {
-	h.Members.Register(rt, "/members", h.Members)
-	h.Providers.Register(rt, "/providers", h.Providers)
-	h.Reminders.Register(rt, "/reminders", h.Members)
+	h.Members.Register(rt, "/members", nil)
+	h.Providers.Register(rt, "/providers", nil)
+	h.Reminders.Register(rt, "/reminders", nil)
 
 	m := rt.Group("/members/{memberId}")
 	h.Conditions.Register(m, "/conditions", h.Members)

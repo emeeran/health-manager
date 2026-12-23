@@ -195,8 +195,6 @@ export interface Dose {
   dosage: string | null;
   slot: string;
   time: string;
-  count: number;
-  note: string | null;
 }
 
 export interface DaySchedule {

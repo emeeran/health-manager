@@ -60,10 +60,10 @@ val sampleDashboard = Dashboard(
     ),
     date = "2026-12-22",
     doses = listOf(
-        Dose(1, "Metformin", "500 mg", "breakfast", "09:30", 1, null),
-        Dose(1, "Prednisolone", "5 mg", "morning", "08:30", 2, "taper: 2 now"),
+        Dose(1, "Metformin", "500 mg", "breakfast", "09:30"),
+        Dose(1, "Prednisolone", "5 mg", "morning", "08:30"),
     ),
-    prn = listOf(Dose(2, "Paracetamol", "650 mg", "", "", 1, null)),
+    prn = listOf(Dose(2, "Paracetamol", "650 mg", "", "")),
     appointments = listOf(Appointment(1, "Diabetes review", "2026-12-24T05:00:00.000Z", "City Clinic")),
     dueReminders = listOf(Reminder(1, "Book HbA1c test", "2026-12-22T03:30:00.000Z")),
     recentRecords = listOf(RecordSummary(1, "Quarterly check-up", "consultation", "2026-12-01")),

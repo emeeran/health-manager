@@ -55,7 +55,7 @@ class HealthApiTest {
         assertEquals(1, d.members.single().abnormalLabs)
         assertEquals(null, d.members.single().member.bloodGroup)
         assertEquals("Metformin", d.doses.single().medicine)
-        assertEquals("taper: 2 now", d.doses.single().note)
+        assertEquals("09:30", d.doses.single().time)
         assertEquals(emptyList<Any>(), d.prn)
         assertEquals("Diabetes review", d.appointments.single().title)
         assertEquals(null, d.dueReminders.single().memberId)
@@ -145,7 +145,7 @@ class HealthApiTest {
               "phone":null,"emergencyContactName":null,"emergencyContactPhone":null,"createdAt":"2026-01-01T00:00:00.000Z"},
               "activeConditions":1,"activeMedications":2,"allergies":1,"lastVisit":"2026-12-01","abnormalLabs":1}],
             "today":{"date":"2026-12-22","doses":[{"medicationId":10,"memberId":1,"medicine":"Metformin","dosage":"500 mg","slot":"breakfast",
-              "time":"09:30","count":1,"note":"taper: 2 now"}],"prn":[]},
+              "time":"09:30"}],"prn":[]},
             "upcomingAppointments":[{"id":5,"memberId":1,"title":"Diabetes review","scheduledAt":"2026-12-24T05:00:00.000Z","location":null}],
             "dueReminders":[{"id":7,"memberId":null,"title":"Book HbA1c test","remindAt":"2026-12-22T03:30:00.000Z","repeat":"none","done":false}],
             "recentRecords":[],"unreadNotifications":3}}"""

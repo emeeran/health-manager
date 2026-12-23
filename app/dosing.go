@@ -53,7 +53,6 @@ type Med struct {
 	MemberID     int64
 	Medicine     string
 	Dosage       string
-	Status       string
 	ScheduleType string
 	Schedule     Schedule
 	StartDate    string // YYYY-MM-DD or ""
@@ -68,8 +67,6 @@ type Dose struct {
 	Dosage       *string `json:"dosage"`
 	Slot         string  `json:"slot"`
 	Time         string  `json:"time"` // HH:MM
-	Count        int     `json:"count"`
-	Note         *string `json:"note"` // always null; kept for clients
 }
 
 func days(from, to time.Time) int {
@@ -93,9 +90,10 @@ func due(m Med, day time.Time) bool {
 	return true
 }
 
-// expandDay lists m's doses due on day (a date at midnight UTC).
+// expandDay lists the doses due on day (a date at midnight UTC) of m, an
+// active medication.
 func expandDay(m Med, day time.Time) []Dose {
-	if m.Status != "active" || m.ScheduleType == "prn" {
+	if m.ScheduleType == "prn" {
 		return nil
 	}
 	ds := day.Format(time.DateOnly)
@@ -114,7 +112,7 @@ func expandDay(m Med, day time.Time) []Dose {
 		if !slices.Contains(slots, slot) {
 			continue
 		}
-		d := Dose{MedicationID: m.ID, MemberID: m.MemberID, Medicine: m.Medicine, Slot: slot, Time: slotTimes[slot], Count: 1}
+		d := Dose{MedicationID: m.ID, MemberID: m.MemberID, Medicine: m.Medicine, Slot: slot, Time: slotTimes[slot]}
 		if m.Dosage != "" {
 			d.Dosage = &m.Dosage
 		}

@@ -175,13 +175,8 @@ private fun DashboardList(d: Dashboard, onOpenMember: (Long) -> Unit) {
 @Composable
 private fun DoseLine(dose: Dose, memberName: String?, showTime: Boolean) {
     val title = listOfNotNull(dose.medicine, dose.dosage).joinToString(" ")
-    val detail = listOfNotNull(
-        memberName,
-        if (showTime) Format.humanize(dose.slot) else null,
-        dose.note,
-    ).joinToString(" · ")
-    val count = stringResource(R.string.home_dose_count, dose.count)
-    InfoLine(title, detail = detail, value = if (showTime) "${dose.time}  $count" else null)
+    val detail = listOfNotNull(memberName, if (showTime) Format.humanize(dose.slot) else null).joinToString(" · ")
+    InfoLine(title, detail = detail, value = if (showTime) dose.time else null)
 }
 
 @Composable

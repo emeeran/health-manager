@@ -144,9 +144,9 @@ func (h *Health) conditionOverview(w http.ResponseWriter, r *http.Request, m map
 	return api.Send(w, ov)
 }
 
-// activeMeds loads the active medications of the given members (all when nil).
+// activeMeds loads the active medications of a member (every member's when 0).
 func (h *Health) activeMeds(ctx context.Context, memberID int64) ([]Med, error) {
-	q := `SELECT id, member_id, medicine, COALESCE(dosage, ''), status, schedule_type, schedule,
+	q := `SELECT id, member_id, medicine, COALESCE(dosage, ''), schedule_type, schedule,
 		COALESCE(start_date, ''), COALESCE(end_date, '') FROM medications WHERE status = 'active'`
 	args := []any{}
 	if memberID != 0 {
@@ -162,7 +162,7 @@ func (h *Health) activeMeds(ctx context.Context, memberID int64) ([]Med, error) 
 	for rows.Next() {
 		var m Med
 		var sched string
-		if err := rows.Scan(&m.ID, &m.MemberID, &m.Medicine, &m.Dosage, &m.Status, &m.ScheduleType, &sched, &m.StartDate, &m.EndDate); err != nil {
+		if err := rows.Scan(&m.ID, &m.MemberID, &m.Medicine, &m.Dosage, &m.ScheduleType, &sched, &m.StartDate, &m.EndDate); err != nil {
 			return nil, err
 		}
 		m.Schedule, _ = parseSchedule(sched)
@@ -186,7 +186,7 @@ func (h *Health) daySchedule(ctx context.Context, memberID int64, day time.Time)
 	out := DaySchedule{Date: day.Format(time.DateOnly), Doses: []Dose{}, PRN: []Dose{}}
 	for _, m := range meds {
 		if m.ScheduleType == "prn" {
-			d := Dose{MedicationID: m.ID, MemberID: m.MemberID, Medicine: m.Medicine, Count: 1}
+			d := Dose{MedicationID: m.ID, MemberID: m.MemberID, Medicine: m.Medicine}
 			if m.Dosage != "" {
 				d.Dosage = &m.Dosage
 			}

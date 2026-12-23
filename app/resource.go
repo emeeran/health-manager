@@ -151,13 +151,6 @@ func toInt64(v any) int64 {
 	case []byte:
 		n, _ := strconv.ParseInt(string(x), 10, 64)
 		return n
-	case string:
-		n, _ := strconv.ParseInt(x, 10, 64)
-		return n
-	case bool:
-		if x {
-			return 1
-		}
 	}
 	return 0
 }
@@ -551,7 +544,8 @@ func pathMember(r *http.Request, members *Repo) (map[string]any, error) {
 }
 
 // Register mounts GET/POST on base and GET/PATCH/DELETE on base/{id}.
-// For a member-scoped resource rt is the /members/{memberId} group.
+// For a member-scoped resource rt is the /members/{memberId} group and
+// members resolves {memberId}; other resources pass nil.
 func (p *Repo) Register(rt *api.Router, base string, members *Repo) {
 	g := rt.Group(base)
 	member := func(r *http.Request) (int64, error) {

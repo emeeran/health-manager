@@ -34,8 +34,6 @@ internal fun parseDose(o: JSONObject) = Dose(
     dosage = o.str("dosage"),
     slot = o.text("slot"),
     time = o.text("time"),
-    count = o.optInt("count", 1),
-    note = o.str("note"),
 )
 
 internal fun parseDashboard(o: JSONObject): Dashboard {

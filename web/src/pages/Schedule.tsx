@@ -3,7 +3,6 @@ import dayjs from "dayjs";
 import { ChevronLeft, ChevronRight, Pill } from "lucide-react";
 import { Button } from "@groot/ui/button";
 import { Card } from "@groot/ui/card";
-import { Badge } from "@groot/ui/badge";
 import { EmptyState } from "@groot/ui/empty-state";
 import { LoadingState } from "@groot/ui/loading-spinner";
 import { PageLayout } from "@groot/shell/components/layout/PageLayout";
@@ -40,8 +39,6 @@ export function DoseList({ schedule, names }: { schedule: DaySchedule; names?: M
                     {d.medicine}
                     {d.dosage && <span className="text-muted-foreground"> {d.dosage}</span>}
                   </span>
-                  {d.count > 1 && <Badge variant="secondary">×{d.count}</Badge>}
-                  {d.note && <span className="text-xs text-muted-foreground">{d.note}</span>}
                 </div>
               ))}
             </li>

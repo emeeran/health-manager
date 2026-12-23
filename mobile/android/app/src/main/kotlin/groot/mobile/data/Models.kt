@@ -29,8 +29,6 @@ data class Dose(
     val dosage: String?,
     val slot: String,
     val time: String,
-    val count: Int,
-    val note: String?,
 )
 
 data class Appointment(

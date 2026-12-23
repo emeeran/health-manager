@@ -207,29 +207,24 @@ func TestExpandDay(t *testing.T) {
 		med   Med
 		on    string
 		slots []string
-		count int
 	}{
-		{"daily defaults", Med{Status: "active", ScheduleType: "daily"}, "2026-03-01", []string{"morning", "evening"}, 1},
-		{"stopped", Med{Status: "stopped", ScheduleType: "daily"}, "2026-03-01", nil, 0},
-		{"prn", Med{Status: "active", ScheduleType: "prn"}, "2026-03-01", nil, 0},
-		{"before start", Med{Status: "active", ScheduleType: "daily", StartDate: "2026-03-02"}, "2026-03-01", nil, 0},
-		{"after end", Med{Status: "active", ScheduleType: "daily", EndDate: "2026-02-28"}, "2026-03-01", nil, 0},
-		{"taper week 1", Med{Status: "active", ScheduleType: "taper", StartDate: "2026-03-01",
-			Schedule: Schedule{Slots: []string{"bedtime", "morning"}}}, "2026-03-07", []string{"morning", "bedtime"}, 1},
-		{"taper finished", Med{Status: "active", ScheduleType: "taper", StartDate: "2026-03-01"}, "2026-03-08", nil, 0},
-		{"cycle on", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01",
-			Schedule: Schedule{Slots: []string{"noon"}}}, "2026-03-21", []string{"noon"}, 1},
-		{"cycle off", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01"}, "2026-03-22", nil, 0},
-		{"cycle on again", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01"}, "2026-03-29", []string{"morning", "evening"}, 1},
+		{"daily defaults", Med{ScheduleType: "daily"}, "2026-03-01", []string{"morning", "evening"}},
+		{"prn", Med{ScheduleType: "prn"}, "2026-03-01", nil},
+		{"before start", Med{ScheduleType: "daily", StartDate: "2026-03-02"}, "2026-03-01", nil},
+		{"after end", Med{ScheduleType: "daily", EndDate: "2026-02-28"}, "2026-03-01", nil},
+		{"taper week 1", Med{ScheduleType: "taper", StartDate: "2026-03-01",
+			Schedule: Schedule{Slots: []string{"bedtime", "morning"}}}, "2026-03-07", []string{"morning", "bedtime"}},
+		{"taper finished", Med{ScheduleType: "taper", StartDate: "2026-03-01"}, "2026-03-08", nil},
+		{"cycle on", Med{ScheduleType: "cycle", StartDate: "2026-03-01",
+			Schedule: Schedule{Slots: []string{"noon"}}}, "2026-03-21", []string{"noon"}},
+		{"cycle off", Med{ScheduleType: "cycle", StartDate: "2026-03-01"}, "2026-03-22", nil},
+		{"cycle on again", Med{ScheduleType: "cycle", StartDate: "2026-03-01"}, "2026-03-29", []string{"morning", "evening"}},
 	}
 	for _, c := range cases {
 		doses := expandDay(c.med, day(c.on))
 		var slots []string
 		for _, d := range doses {
 			slots = append(slots, d.Slot)
-			if d.Count != c.count {
-				t.Errorf("%s: count %d, want %d", c.name, d.Count, c.count)
-			}
 		}
 		if strings.Join(slots, ",") != strings.Join(c.slots, ",") {
 			t.Errorf("%s: slots %v, want %v", c.name, slots, c.slots)
