@@ -218,6 +218,30 @@ func TestDashboardMemberSummary(t *testing.T) {
 	}
 }
 
+func TestReminderForMember(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	h.mustCall("POST", "/api/v1/reminders", `{"title":"Refill","remindAt":"2026-03-02T10:00:00Z","memberId":1}`, 201)
+	h.mustCall("PATCH", "/api/v1/reminders/1", `{"memberId":1,"title":"Refill inhaler"}`, 200)
+	if status, e, _ := h.call("POST", "/api/v1/reminders", `{"title":"x","remindAt":"2026-03-02T10:00:00Z","memberId":9}`); status != 400 || e.Error.Details["memberId"][0] != "Not found" {
+		t.Fatalf("missing member = %d %+v", status, e.Error)
+	}
+}
+
+func TestUndatedTaperStartsWhenAdded(t *testing.T) {
+	h := newHarness(t) // the clock reads 2026-03-01
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/medications", `{"medicine":"Prednisolone","scheduleType":"taper","schedule":{"slots":["morning"]}}`, 201)
+	for date, want := range map[string]int{"2026-02-28": 0, "2026-03-07": 1, "2026-03-08": 0} {
+		s := data[DaySchedule](t, h.mustCall("GET", "/api/v1/schedule?date="+date, "", 200))
+		if len(s.Doses) != want {
+			t.Errorf("%s: %d doses, want %d", date, len(s.Doses), want)
+		}
+	}
+}
+
 func TestTimeline(t *testing.T) {
 	h := newHarness(t)
 	h.signUp()

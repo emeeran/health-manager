@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -250,7 +251,7 @@ func (h *Health) deleteAttachment(w http.ResponseWriter, r *http.Request) error 
 	if _, err := h.DB.ExecContext(r.Context(), `DELETE FROM attachments WHERE id = ?`, a.ID); err != nil {
 		return err
 	}
-	_ = h.Files.Delete(context.WithoutCancel(r.Context()), []string{key})
+	h.deleteFiles(r.Context(), []string{key})
 	return api.NoContent(w)
 }
 
@@ -286,8 +287,16 @@ func (h *Health) fileCleanup(ctx context.Context, query string, id int64) (func(
 	}
 	return func() {
 		if len(keys) > 0 {
-			// A file left behind is harmless; the row is what matters.
-			_ = h.Files.Delete(context.WithoutCancel(ctx), keys)
+			h.deleteFiles(ctx, keys)
 		}
 	}, nil
+}
+
+// deleteFiles removes stored files whose rows are already gone. The delete
+// has succeeded by then, so a storage failure is logged with the keys (to
+// remove by hand, e.g. from the Storage page) rather than failing it.
+func (h *Health) deleteFiles(ctx context.Context, keys []string) {
+	if err := h.Files.Delete(context.WithoutCancel(ctx), keys); err != nil {
+		slog.ErrorContext(ctx, "attachment files left in storage", "keys", keys, "error", err)
+	}
 }

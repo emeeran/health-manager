@@ -62,7 +62,7 @@ type Med struct {
 	Dosage       string
 	ScheduleType string
 	Schedule     Schedule
-	StartDate    string // YYYY-MM-DD or ""
+	StartDate    string // YYYY-MM-DD; daySchedule fills an empty one from the day it was added
 	EndDate      string
 }
 
@@ -80,7 +80,7 @@ type Dose struct {
 type DaySchedule struct {
 	Date  string `json:"date"`
 	Doses []Dose `json:"doses"` // by time
-	PRN   []Dose `json:"prn"`   // one entry per PRN medicine taken that day
+	PRN   []Dose `json:"prn"`   // the as-needed medicines available that day (not doses taken)
 }
 
 // scheduleFor is the doses meds call for on day (a date at midnight UTC).
@@ -118,7 +118,8 @@ func scheduleFor(meds []Med, day time.Time) DaySchedule {
 }
 
 // onDay reports whether a taper or cycle has doses on day: a taper runs its
-// first week, a cycle is 21 days on, 7 off. Other types always do.
+// first week, a cycle is 21 days on, 7 off, counted from the start date.
+// Other types always do.
 func onDay(m Med, day time.Time) bool {
 	start := day
 	if t, err := time.Parse(time.DateOnly, m.StartDate); err == nil {
@@ -138,7 +139,7 @@ func onDay(m Med, day time.Time) bool {
 // member's when 0).
 func (h *Health) daySchedule(ctx context.Context, memberID int64, day time.Time) (DaySchedule, error) {
 	q := `SELECT id, member_id, medicine, COALESCE(dosage, ''), schedule_type, schedule,
-		COALESCE(start_date, ''), COALESCE(end_date, '') FROM medications WHERE status = 'active'`
+		COALESCE(start_date, ''), COALESCE(end_date, ''), created_at FROM medications WHERE status = 'active'`
 	args := []any{}
 	if memberID != 0 {
 		q += ` AND member_id = ?`
@@ -153,8 +154,14 @@ func (h *Health) daySchedule(ctx context.Context, memberID int64, day time.Time)
 	for rows.Next() {
 		var m Med
 		var sched string
-		if err := rows.Scan(&m.ID, &m.MemberID, &m.Medicine, &m.Dosage, &m.ScheduleType, &sched, &m.StartDate, &m.EndDate); err != nil {
+		var created int64
+		if err := rows.Scan(&m.ID, &m.MemberID, &m.Medicine, &m.Dosage, &m.ScheduleType, &sched, &m.StartDate, &m.EndDate, &created); err != nil {
 			return DaySchedule{}, err
+		}
+		// Without a start date a medicine starts the day it was added, so a
+		// taper or cycle still advances.
+		if m.StartDate == "" {
+			m.StartDate = time.UnixMilli(created).In(h.Loc).Format(time.DateOnly)
 		}
 		// Writes validate the schedule; a bad stored one falls back to the default slots.
 		if m.Schedule, err = parseSchedule(sched); err != nil {
