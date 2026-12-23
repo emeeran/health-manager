@@ -74,6 +74,8 @@ export interface HealthRecord extends MemberRow {
   providerId: ID | null;
   conditionId: ID | null;
   doctorName: string | null;
+  complaint: string | null;
+  reviewDate: DateOnly | null;
   diagnosis: string | null;
   clinicalData: string | null;
   investigations: string | null;

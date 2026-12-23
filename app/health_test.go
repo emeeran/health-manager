@@ -242,6 +242,20 @@ func TestUndatedTaperStartsWhenAdded(t *testing.T) {
 	}
 }
 
+func TestRecordComplaintAndReview(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	e := h.mustCall("POST", "/api/v1/members/1/records", `{"recordDate":"2026-02-01","complaint":"Cough for a week","reviewDate":"2026-02-15"}`, 201)
+	if rec := data[map[string]any](t, e); rec["complaint"] != "Cough for a week" || rec["reviewDate"] != "2026-02-15" {
+		t.Fatalf("record = %v", rec)
+	}
+	status, e, _ := h.call("PATCH", "/api/v1/members/1/records/1", `{"reviewDate":"2026-01-20"}`)
+	if status != 400 || e.Error.Details["reviewDate"][0] != "Review date is before the record date" {
+		t.Fatalf("early review = %d %+v", status, e.Error)
+	}
+}
+
 func TestTimeline(t *testing.T) {
 	h := newHarness(t)
 	h.signUp()

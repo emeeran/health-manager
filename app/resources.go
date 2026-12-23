@@ -91,12 +91,17 @@ var recordResource = &resource{
 		{json: "providerId", col: "provider_id", kind: kInt, ref: providerResource},
 		{json: "conditionId", col: "condition_id", kind: kInt, ref: conditionResource},
 		{json: "doctorName", col: "doctor_name", kind: kText, max: 200},
+		{json: "complaint", col: "complaint", kind: kText},
+		{json: "reviewDate", col: "review_date", kind: kDate},
 		{json: "diagnosis", col: "diagnosis", kind: kText},
 		{json: "clinicalData", col: "clinical_data", kind: kText},
 		{json: "investigations", col: "investigations", kind: kText},
 		{json: "prescriptionText", col: "prescription_text", kind: kText},
 		{json: "summary", col: "summary", kind: kText},
 		{json: "tags", col: "tags", kind: kText, max: 500},
+	},
+	check: func(row map[string]any) error {
+		return dateOrder(row, "record_date", "review_date", "Review date is before the record date")
 	},
 }
 

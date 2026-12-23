@@ -25,6 +25,7 @@
       "item": {
         "attachments": [],
         "clinicalData": null,
+        "complaint": null,
         "conditionId": 1,
         "createdAt": "2026-03-01T12:00:00.000Z",
         "diagnosis": null,
@@ -37,6 +38,7 @@
         "recordDate": "2026-02-20",
         "recordTime": null,
         "recordType": "doctor_visit",
+        "reviewDate": null,
         "summary": null,
         "tags": null,
         "title": "Quarterly check-up",
