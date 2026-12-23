@@ -98,7 +98,7 @@ export function RecordDetailPage() {
             {formatDate(r.recordDate)} {r.recordTime}
           </DataField>
           <DataField label="Review">{r.reviewDate ? formatDate(r.reviewDate) : "—"}</DataField>
-          <DataField label="Doctor">{r.doctorName ?? provider?.name ?? "—"}</DataField>
+          <DataField label="Doctor">{r.doctorName || provider?.name || "—"}</DataField>
           <DataField label="Condition">
             {condition ? <Link className="text-primary underline" to={`/members/${memberId}/conditions/${condition.id}`}>{condition.name}</Link> : "—"}
           </DataField>

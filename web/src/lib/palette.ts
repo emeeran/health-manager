@@ -16,9 +16,17 @@ export function getPalette(): Palette {
   }
 }
 
-/** Applies the stored palette; call before the first render. */
+function apply(palette: Palette): void {
+  document.documentElement.classList.toggle("grey", palette === "grey");
+  for (const l of listeners) l();
+}
+
+/** Applies the stored palette, and follows changes made in other tabs. Call before the first render. */
 export function initPalette(): void {
-  document.documentElement.classList.toggle("grey", getPalette() === "grey");
+  apply(getPalette());
+  window.addEventListener("storage", (e) => {
+    if (e.key === KEY || e.key === null) apply(getPalette());
+  });
 }
 
 export function setPalette(palette: Palette): void {
@@ -27,8 +35,7 @@ export function setPalette(palette: Palette): void {
   } catch {
     // Still applies for this visit when storage is unavailable.
   }
-  document.documentElement.classList.toggle("grey", palette === "grey");
-  for (const l of listeners) l();
+  apply(palette);
 }
 
 export function usePalette(): Palette {
