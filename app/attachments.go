@@ -48,10 +48,11 @@ type Attachment struct {
 
 const attachmentColumns = `id, record_id, original_name, mime, size, content_hash, created_at`
 
-func scanAttachment(row interface{ Scan(...any) error }) (Attachment, error) {
+// scanAttachment reads attachmentColumns, then any extra columns into extra.
+func scanAttachment(row interface{ Scan(...any) error }, extra ...any) (Attachment, error) {
 	var a Attachment
 	var created int64
-	err := row.Scan(&a.ID, &a.RecordID, &a.OriginalName, &a.Mime, &a.Size, &a.ContentHash, &created)
+	err := row.Scan(append([]any{&a.ID, &a.RecordID, &a.OriginalName, &a.Mime, &a.Size, &a.ContentHash, &created}, extra...)...)
 	a.CreatedAt = api.MillisTime(created)
 	return a, err
 }
@@ -210,14 +211,10 @@ func (h *Health) attachmentKey(ctx context.Context, r *http.Request) (Attachment
 		return Attachment{}, "", err
 	}
 	var key string
-	row := h.DB.QueryRowContext(ctx, `SELECT `+attachmentColumns+`, storage_key FROM attachments WHERE id = ?`, id)
-	var a Attachment
-	var created int64
-	err = row.Scan(&a.ID, &a.RecordID, &a.OriginalName, &a.Mime, &a.Size, &a.ContentHash, &created, &key)
+	a, err := scanAttachment(h.DB.QueryRowContext(ctx, `SELECT `+attachmentColumns+`, storage_key FROM attachments WHERE id = ?`, id), &key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, "", api.NotFound("Attachment not found")
 	}
-	a.CreatedAt = api.MillisTime(created)
 	return a, key, err
 }
 

@@ -15,10 +15,6 @@ import (
 	"github.com/emeeran/health-manager/groot/core/api"
 )
 
-func sortTimeline(items []TimelineItem) {
-	sort.SliceStable(items, func(i, j int) bool { return items[i].Date > items[j].Date })
-}
-
 // testKey groups lab names that differ only in case, spacing or punctuation
 // ("HbA1c", "HBA1C ", "Hb A1c").
 func testKey(name string) string {
@@ -289,7 +285,8 @@ func (h *Health) dashboard(w http.ResponseWriter, r *http.Request) error {
 		"scheduled_at, id", now.UnixMilli(), now.Add(14*24*time.Hour).UnixMilli()); err != nil {
 		return err
 	}
-	endOfToday := time.Date(h.today().Year(), h.today().Month(), h.today().Day()+1, 0, 0, 0, 0, h.Loc).UnixMilli()
+	today := h.today()
+	endOfToday := time.Date(today.Year(), today.Month(), today.Day()+1, 0, 0, 0, 0, h.Loc).UnixMilli()
 	if d.DueReminders, err = h.Reminders.query(ctx, `done = 0 AND remind_at < ?`, "remind_at, id", endOfToday); err != nil {
 		return err
 	}

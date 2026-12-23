@@ -69,10 +69,6 @@ type Dose struct {
 	Time         string  `json:"time"` // HH:MM
 }
 
-func days(from, to time.Time) int {
-	return int(to.Sub(from).Hours() / 24)
-}
-
 // due reports whether m has doses on day: a taper runs its first week, a
 // cycle is 21 days on, 7 off.
 func due(m Med, day time.Time) bool {
@@ -80,7 +76,7 @@ func due(m Med, day time.Time) bool {
 	if t, err := time.Parse(time.DateOnly, m.StartDate); err == nil {
 		start = t
 	}
-	since := max(days(start, day), 0)
+	since := max(int(day.Sub(start).Hours()/24), 0)
 	switch m.ScheduleType {
 	case "taper":
 		return since < 7

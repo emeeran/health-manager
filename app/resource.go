@@ -133,13 +133,13 @@ func fromDB(k kind, v any) any {
 	case kBool:
 		return toInt64(v) != 0
 	case kJSON:
-		s := toString(v)
+		s := strOf(v)
 		if s == "" {
 			return nil
 		}
 		return json.RawMessage(s)
 	}
-	return toString(v)
+	return strOf(v)
 }
 
 func toInt64(v any) int64 {
@@ -153,16 +153,6 @@ func toInt64(v any) int64 {
 		return n
 	}
 	return 0
-}
-
-func toString(v any) string {
-	switch x := v.(type) {
-	case string:
-		return x
-	case []byte:
-		return string(x)
-	}
-	return fmt.Sprint(v)
 }
 
 // decodeField turns a wire value into its SQLite value, or a field error.

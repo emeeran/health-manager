@@ -22,6 +22,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/emeeran/health-manager/groot/core/api"
@@ -291,7 +292,7 @@ func (h *Health) timeline(w http.ResponseWriter, r *http.Request, m map[string]a
 	for _, a := range appts {
 		out = append(out, TimelineItem{Kind: "appointment", Date: h.localDate(a["scheduledAt"]), Title: strOf(a["title"]), Item: a})
 	}
-	sortTimeline(out)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Date > out[j].Date })
 	return api.Send(w, out)
 }
 
