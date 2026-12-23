@@ -1,7 +1,11 @@
+import { useEffect } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Palette as PaletteIcon } from "lucide-react";
 import { Card, CardContent } from "@groot/ui/card";
 import { Text } from "@groot/ui/typography";
 import { cn } from "@groot/ui/lib/utils";
 import { ThemeSettings } from "@groot/shell/components/ThemeSettings";
+import type { NavDestination } from "@groot/shell/lib/shell-config";
 import { setPalette, usePalette, type Palette } from "../lib/palette";
 
 const OPTIONS: Array<{ value: Palette; label: string }> = [
@@ -55,4 +59,29 @@ function PaletteSettings() {
       </CardContent>
     </Card>
   );
+}
+
+/**
+ * The account-menu and ⌘K entry for Grey: the shell's Theme submenu can't be
+ * extended from the app, so Grey is its own row. It goes to /theme/grey or
+ * /theme/default, which sets the palette and returns to the previous page.
+ */
+export function useGreyDestination(): NavDestination {
+  const grey = usePalette() === "grey";
+  return grey
+    ? { label: "Turn off Grey theme", icon: PaletteIcon, to: "/theme/default" }
+    : { label: "Grey theme", icon: PaletteIcon, to: "/theme/grey" };
+}
+
+/** The /theme/:palette route: applies it, then goes back (or home). */
+export function PaletteRoute() {
+  const { palette } = useParams();
+  const navigate = useNavigate();
+  useEffect(() => {
+    setPalette(palette === "grey" ? "grey" : "default");
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate("/home", { replace: true });
+  }, [palette, navigate]);
+  return null;
 }
