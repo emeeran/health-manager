@@ -22,6 +22,7 @@ import { type NavDestination, type ShellConfig, ShellProvider } from "@groot/she
 import { Storage } from "@groot/shell/pages/storage/Storage";
 import { Jobs, JobDetail } from "@groot/jobs/client";
 import { DEFAULT_SETTINGS_SECTIONS, Settings } from "@groot/shell/pages/settings/Settings";
+import { AppearanceSettings } from "./components/AppearanceSettings";
 import { Login } from "@groot/shell/pages/auth/Login";
 import { Setup } from "@groot/shell/pages/auth/Setup";
 import { GrootUIProvider } from "@groot/ui/provider";
@@ -40,7 +41,17 @@ import { BackupsPage } from "./pages/Backups";
  * becomes a route and a sidebar (`primary`), account-menu and ⌘K entry.
  */
 // The server does not mount groot's MCP service (app/app.go), so its settings section goes too.
-const SETTINGS_SECTIONS = DEFAULT_SETTINGS_SECTIONS.filter((s) => s.id !== "mcp");
+// Appearance adds the app's Grey palette under the shell's theme picker.
+const SETTINGS_SECTIONS = DEFAULT_SETTINGS_SECTIONS.filter((s) => s.id !== "mcp").map((s) =>
+  s.id === "appearance"
+    ? {
+        ...s,
+        keywords: [...(s.keywords ?? []), "grey", "gray", "colours", "colors"],
+        items: [...(s.items ?? []), { label: "Colours", description: "Default or grey", keywords: ["grey", "gray"] }],
+        element: <AppearanceSettings />,
+      }
+    : s,
+);
 
 const PAGES: Array<NavDestination & { element: ReactNode; path?: string }> = [
   { label: "Home", icon: House, to: "/home", primary: true, element: <DashboardPage /> },

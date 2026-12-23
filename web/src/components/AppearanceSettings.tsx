@@ -1,0 +1,58 @@
+import { Card, CardContent } from "@groot/ui/card";
+import { Text } from "@groot/ui/typography";
+import { cn } from "@groot/ui/lib/utils";
+import { ThemeSettings } from "@groot/shell/components/ThemeSettings";
+import { setPalette, usePalette, type Palette } from "../lib/palette";
+
+const OPTIONS: Array<{ value: Palette; label: string }> = [
+  { value: "default", label: "Default" },
+  { value: "grey", label: "Grey" },
+];
+
+/** The shell's theme picker, then the app's colour choice (Default or Grey). */
+export function AppearanceSettings() {
+  return (
+    <div className="space-y-4">
+      <ThemeSettings />
+      <PaletteSettings />
+    </div>
+  );
+}
+
+function PaletteSettings() {
+  const palette = usePalette();
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="font-medium">Colours</p>
+          <Text variant="meta" className="mt-0.5 block">
+            Grey uses neutral grey surfaces, in light and dark.
+          </Text>
+        </div>
+        <div role="group" aria-label="Colours" className="inline-flex h-9 w-fit shrink-0 items-center rounded-xl bg-muted p-[3px]">
+          {OPTIONS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setPalette(value)}
+              aria-pressed={palette === value}
+              className={cn(
+                "inline-flex h-full items-center gap-1.5 rounded-lg px-2.5 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                palette === value
+                  ? "bg-background text-foreground shadow-sm dark:bg-input/30"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn("size-3 rounded-full border border-border", value === "grey" ? "bg-[oklch(0.6_0_0)]" : "bg-[oklch(0.75_0.02_70)]")}
+              />
+              {label}
+            </button>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
