@@ -1,13 +1,20 @@
 package groot.mobile
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import groot.mobile.data.Allergy
 import groot.mobile.data.ApiException
+import groot.mobile.data.CareTeamEntry
+import groot.mobile.data.Condition
 import groot.mobile.data.HttpHealthApi
 import groot.mobile.data.HttpRequest
 import groot.mobile.data.HttpResponse
 import groot.mobile.data.HttpTransport
+import groot.mobile.data.Medication
+import groot.mobile.data.Member
 import groot.mobile.data.Notice
+import groot.mobile.data.TimelineItem
 import groot.mobile.data.normalizeServerUrl
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -45,21 +52,46 @@ class HealthApiTest {
 
     @Test
     fun `calls carry the bearer token and parse the dashboard`() = runTest {
-        val transport = FakeTransport { HttpResponse(200, DASHBOARD_JSON) }
+        val transport = FakeTransport { HttpResponse(200, wire("dashboard")) }
         val d = HttpHealthApi(transport).dashboard(testSession)
 
         assertEquals("Bearer tok-1", transport.sent.single().headers["Authorization"])
         assertEquals("https://health.example.com/api/v1/dashboard", transport.sent.single().url)
-        assertEquals("2026-12-22", d.date)
+        assertEquals("2026-03-01", d.date)
         assertEquals(listOf("Asha Rao"), d.members.map { it.member.name })
         assertEquals(1, d.members.single().abnormalLabs)
         assertEquals(null, d.members.single().member.bloodGroup)
         assertEquals("Metformin", d.doses.single().medicine)
-        assertEquals("taper: 2 now", d.doses.single().note)
+        assertEquals("09:30", d.doses.single().time)
         assertEquals(emptyList<Any>(), d.prn)
         assertEquals("Diabetes review", d.appointments.single().title)
         assertEquals(null, d.dueReminders.single().memberId)
-        assertEquals(3, d.unreadNotifications)
+        assertEquals(1, d.unreadNotifications)
+        assertEquals("Quarterly check-up", d.recentRecords.single().title)
+    }
+
+    @Test
+    fun `the server's own responses parse`() = runTest {
+        // app/testdata/wire is written by the server's TestWireGolden from its real handlers.
+        val api = HttpHealthApi { req -> HttpResponse(200, wire(req.url.substringAfterLast('/'))) }
+
+        val card = api.emergency(testSession, 1)
+        assertEquals(
+            Member(1, "Asha Rao", "self", "1980-04-02", "female", null, "98450 12345", "Ravi Rao", "98450 54321"),
+            card.member,
+        )
+        assertEquals(listOf(Allergy("Penicillin", "severe", "Hives")), card.allergies)
+        assertEquals(listOf(Condition("Type 2 diabetes", "active")), card.conditions)
+        assertEquals(listOf(Medication("Metformin", "500 mg", "After breakfast")), card.medications)
+        assertEquals(listOf(CareTeamEntry("Dr. Menon", "Endocrinology", "080 2222 3333", "CC-1042")), card.careTeam)
+        assertEquals(
+            listOf(TimelineItem("appointment", "2026-03-05", "Diabetes review"), TimelineItem("record", "2026-02-20", "Quarterly check-up")),
+            api.timeline(testSession, 1),
+        )
+        assertEquals(
+            listOf(Notice(1, "Asha Rao: Diabetes review", "Thu 5 Mar, 12:00 · City Clinic", "2026-03-01T12:00:00.000Z", read = false)),
+            api.notifications(testSession),
+        )
     }
 
     @Test
@@ -140,15 +172,16 @@ class HealthApiTest {
     }
 
     private companion object {
-        const val DASHBOARD_JSON = """{"success":true,"data":{
-            "members":[{"member":{"id":1,"name":"Asha Rao","relationship":"self","birthDate":"1980-04-02","sex":"female","bloodGroup":null,
-              "phone":null,"emergencyContactName":null,"emergencyContactPhone":null,"createdAt":"2026-01-01T00:00:00.000Z"},
-              "activeConditions":1,"activeMedications":2,"allergies":1,"lastVisit":"2026-12-01","abnormalLabs":1}],
-            "today":{"date":"2026-12-22","doses":[{"medicationId":10,"memberId":1,"medicine":"Metformin","dosage":"500 mg","slot":"breakfast",
-              "time":"09:30","count":1,"note":"taper: 2 now"}],"prn":[]},
-            "upcomingAppointments":[{"id":5,"memberId":1,"title":"Diabetes review","scheduledAt":"2026-12-24T05:00:00.000Z","location":null}],
-            "dueReminders":[{"id":7,"memberId":null,"title":"Book HbA1c test","remindAt":"2026-12-22T03:30:00.000Z","repeat":"none","done":false}],
-            "recentRecords":[],"unreadNotifications":3}}"""
+        /** A golden response the server's TestWireGolden writes (app/testdata/wire/<name>.json at the repo root). */
+        fun wire(name: String): String {
+            var dir: File? = File("").absoluteFile
+            while (dir != null) {
+                val f = File(dir, "app/testdata/wire/$name.json")
+                if (f.isFile) return f.readText()
+                dir = dir.parentFile
+            }
+            error("app/testdata/wire/$name.json not found above ${File("").absolutePath}")
+        }
 
         const val EMERGENCY_JSON = """{"success":true,"data":{
             "member":{"id":1,"name":"Asha Rao","relationship":"self","birthDate":"1980-04-02","sex":"female","bloodGroup":"O+",

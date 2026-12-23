@@ -40,6 +40,7 @@ import {
   medicationFields,
   memberFields,
   recordFields,
+  uploadAttachments,
   useCareTeam,
   useConditions,
   useEmergency,
@@ -334,13 +335,16 @@ function CareTeam({ memberId }: { memberId: number }) {
 }
 
 function Records({ memberId }: { memberId: number }) {
-  const providers = useProviders();
-  const conditions = useConditions(memberId);
+  const upload = useAction(({ id, files }: { id: number; files: File[] }) => uploadAttachments(id, files), {
+    success: "Uploaded",
+    fallback: "Record saved, but the upload failed",
+    invalidate: [[...HEALTH]],
+  });
   return (
     <ResourceSection<HealthRecord>
       noun="record"
       path={`/members/${memberId}/records`}
-      fields={recordFields(providers.data, conditions.data)}
+      fields={recordFields((id, files) => upload.run({ id, files }))}
       icon={Stethoscope}
       empty="No visits or records yet"
       render={(r) => (

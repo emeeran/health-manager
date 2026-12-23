@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +116,24 @@ func TestMemberScopeAndCascade(t *testing.T) {
 		t.Fatalf("bad ref = %d %+v", status, e.Error)
 	}
 
+	// A reference into another member's data is not found either.
+	h.mustCall("POST", "/api/v1/members/2/conditions", `{"name":"Asthma"}`, 201)
+	h.mustCall("POST", "/api/v1/members/2/records", `{"recordDate":"2026-02-01"}`, 201)
+	status, e, _ = h.call("POST", "/api/v1/members/1/medications", `{"medicine":"Inhaler","conditionId":1,"recordId":1}`)
+	if status != 400 || e.Error.Details["conditionId"][0] != "Not found" || e.Error.Details["recordId"][0] != "Not found" {
+		t.Fatalf("cross-member ref = %d %+v", status, e.Error)
+	}
+	h.mustCall("POST", "/api/v1/members/2/medications", `{"medicine":"Inhaler","conditionId":1,"recordId":1}`, 201)
+	// Rules report under wire names.
+	status, e, _ = h.call("POST", "/api/v1/members/2/medications", `{"medicine":"x","durationDays":0,"startDate":"2026-02-02","endDate":"2026-02-01"}`)
+	if status != 400 || e.Error.Details["durationDays"][0] != "Between 1 and 3650 days" {
+		t.Fatalf("rule error = %d %+v", status, e.Error)
+	}
+	status, e, _ = h.call("POST", "/api/v1/members/2/conditions", `{"name":"x","onsetDate":"2026-02-02","resolutionDate":"2026-02-01"}`)
+	if status != 400 || e.Error.Details["resolutionDate"][0] != "Resolution date is before the onset date" {
+		t.Fatalf("date order = %d %+v", status, e.Error)
+	}
+
 	h.mustCall("DELETE", "/api/v1/members/1", "", 204)
 	var n int
 	h.app.Health.DB.QueryRow(`SELECT COUNT(*) FROM allergies`).Scan(&n)
@@ -163,6 +182,103 @@ func TestEmergencyAndDashboardLists(t *testing.T) {
 	}
 }
 
+func TestDashboardMemberSummary(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	m := "/api/v1/members/1"
+	h.mustCall("POST", m+"/conditions", `{"name":"Diabetes"}`, 201)
+	h.mustCall("POST", m+"/conditions", `{"name":"Flu","status":"resolved"}`, 201)
+	h.mustCall("POST", m+"/medications", `{"medicine":"Metformin"}`, 201)
+	h.mustCall("POST", m+"/medications", `{"medicine":"Old","status":"stopped"}`, 201)
+	h.mustCall("POST", m+"/allergies", `{"substance":"Penicillin"}`, 201)
+	h.mustCall("POST", m+"/records", `{"recordDate":"2026-02-10"}`, 201)
+	h.mustCall("POST", m+"/records", `{"recordDate":"2026-01-05"}`, 201)
+	// The same test spelled two ways: the newer, normal value is the latest.
+	h.mustCall("POST", m+"/labs", `{"testName":"HbA1c","result":"7.2","refRange":"4.0-5.6","resultDate":"2026-01-10"}`, 201)
+	h.mustCall("POST", m+"/labs", `{"testName":"Hb A1C","result":"5.0","refRange":"4.0-5.6","resultDate":"2026-02-10"}`, 201)
+	// An undated low value is the latest only of a test with no dated one.
+	h.mustCall("POST", m+"/labs", `{"testName":"Iron","result":"20","refRange":"60-170"}`, 201)
+	h.mustCall("POST", m+"/labs", `{"testName":"LDL","result":"190","refRange":"<130","resultDate":"2026-01-01"}`, 201)
+	h.mustCall("POST", m+"/labs", `{"testName":"LDL","result":"90","refRange":"<130"}`, 201)
+
+	d := data[Dashboard](t, h.mustCall("GET", "/api/v1/dashboard", "", 200))
+	s := d.Members[0]
+	if s.ActiveConditions != 1 || s.ActiveMedications != 1 || s.Allergies != 1 || s.LastVisit == nil || *s.LastVisit != "2026-02-10" || s.AbnormalLabs != 2 {
+		t.Fatalf("summary = %+v (abnormal %d)", s, s.AbnormalLabs)
+	}
+	// Trends chart dated values only, under the latest spelling.
+	series := data[[]TrendSeries](t, h.mustCall("GET", m+"/labs/trends", "", 200))
+	var names []string
+	for _, s := range series {
+		names = append(names, s.TestName+":"+strconv.Itoa(len(s.Points)))
+	}
+	if strings.Join(names, ",") != "Hb A1C:2,LDL:1" {
+		t.Fatalf("trends = %v", names)
+	}
+}
+
+func TestReminderForMember(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	h.mustCall("POST", "/api/v1/reminders", `{"title":"Refill","remindAt":"2026-03-02T10:00:00Z","memberId":1}`, 201)
+	h.mustCall("PATCH", "/api/v1/reminders/1", `{"memberId":1,"title":"Refill inhaler"}`, 200)
+	if status, e, _ := h.call("POST", "/api/v1/reminders", `{"title":"x","remindAt":"2026-03-02T10:00:00Z","memberId":9}`); status != 400 || e.Error.Details["memberId"][0] != "Not found" {
+		t.Fatalf("missing member = %d %+v", status, e.Error)
+	}
+}
+
+func TestUndatedTaperStartsWhenAdded(t *testing.T) {
+	h := newHarness(t) // the clock reads 2026-03-01
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	h.mustCall("POST", "/api/v1/members/1/medications", `{"medicine":"Prednisolone","scheduleType":"taper","schedule":{"slots":["morning"]}}`, 201)
+	for date, want := range map[string]int{"2026-02-28": 0, "2026-03-07": 1, "2026-03-08": 0} {
+		s := data[DaySchedule](t, h.mustCall("GET", "/api/v1/schedule?date="+date, "", 200))
+		if len(s.Doses) != want {
+			t.Errorf("%s: %d doses, want %d", date, len(s.Doses), want)
+		}
+	}
+}
+
+func TestRecordComplaintAndReview(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	e := h.mustCall("POST", "/api/v1/members/1/records", `{"recordDate":"2026-02-01","complaint":"Cough for a week","reviewDate":"2026-02-15"}`, 201)
+	if rec := data[map[string]any](t, e); rec["complaint"] != "Cough for a week" || rec["reviewDate"] != "2026-02-15" {
+		t.Fatalf("record = %v", rec)
+	}
+	status, e, _ := h.call("PATCH", "/api/v1/members/1/records/1", `{"reviewDate":"2026-01-20"}`)
+	if status != 400 || e.Error.Details["reviewDate"][0] != "Review date is before the record date" {
+		t.Fatalf("early review = %d %+v", status, e.Error)
+	}
+}
+
+func TestTimeline(t *testing.T) {
+	h := newHarness(t)
+	h.signUp()
+	h.mustCall("POST", "/api/v1/members", `{"name":"Ada"}`, 201)
+	m := "/api/v1/members/1"
+	h.mustCall("POST", m+"/records", `{"recordDate":"2026-01-05","title":"Check-up"}`, 201)
+	h.mustCall("POST", m+"/records", `{"recordDate":"2026-01-20","diagnosis":"Flu"}`, 201)
+	h.mustCall("POST", m+"/records", `{"recordDate":"2026-02-03","recordType":"eye_checkup"}`, 201)
+	h.mustCall("POST", m+"/labs", `{"testName":"TSH","result":"2","resultDate":"2026-01-25"}`, 201)
+	h.mustCall("POST", m+"/labs", `{"testName":"Linked","result":"2","resultDate":"2026-01-26","recordId":1}`, 201)
+	h.mustCall("POST", m+"/appointments", `{"title":"Dentist","scheduledAt":"2026-02-10T12:00:00Z"}`, 201)
+
+	items := data[[]TimelineItem](t, h.mustCall("GET", m+"/timeline", "", 200))
+	var got []string
+	for _, it := range items {
+		got = append(got, it.Date+" "+it.Kind+" "+it.Title)
+	}
+	want := "2026-02-10 appointment Dentist|2026-02-03 record Eye checkup|2026-01-25 lab TSH|2026-01-20 record Flu|2026-01-05 record Check-up"
+	if strings.Join(got, "|") != want {
+		t.Fatalf("timeline =\n%s\nwant\n%s", strings.Join(got, "|"), want)
+	}
+}
+
 func TestLabsDeriveFlagsAndTrends(t *testing.T) {
 	h := newHarness(t)
 	h.signUp()
@@ -200,40 +316,46 @@ func TestLabsDeriveFlagsAndTrends(t *testing.T) {
 	}
 }
 
-func TestExpandDay(t *testing.T) {
+func TestScheduleFor(t *testing.T) {
 	day := func(s string) time.Time { d, _ := time.Parse(time.DateOnly, s); return d }
 	cases := []struct {
 		name  string
 		med   Med
 		on    string
-		slots []string
-		count int
+		slots []string // scheduled doses
+		prn   int      // PRN entries
 	}{
-		{"daily defaults", Med{Status: "active", ScheduleType: "daily"}, "2026-03-01", []string{"morning", "evening"}, 1},
-		{"stopped", Med{Status: "stopped", ScheduleType: "daily"}, "2026-03-01", nil, 0},
-		{"prn", Med{Status: "active", ScheduleType: "prn"}, "2026-03-01", nil, 0},
-		{"before start", Med{Status: "active", ScheduleType: "daily", StartDate: "2026-03-02"}, "2026-03-01", nil, 0},
-		{"after end", Med{Status: "active", ScheduleType: "daily", EndDate: "2026-02-28"}, "2026-03-01", nil, 0},
-		{"taper week 1", Med{Status: "active", ScheduleType: "taper", StartDate: "2026-03-01",
-			Schedule: Schedule{Slots: []string{"bedtime", "morning"}}}, "2026-03-07", []string{"morning", "bedtime"}, 1},
-		{"taper finished", Med{Status: "active", ScheduleType: "taper", StartDate: "2026-03-01"}, "2026-03-08", nil, 0},
-		{"cycle on", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01",
-			Schedule: Schedule{Slots: []string{"noon"}}}, "2026-03-21", []string{"noon"}, 1},
-		{"cycle off", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01"}, "2026-03-22", nil, 0},
-		{"cycle on again", Med{Status: "active", ScheduleType: "cycle", StartDate: "2026-03-01"}, "2026-03-29", []string{"morning", "evening"}, 1},
+		{"daily defaults", Med{ScheduleType: "daily"}, "2026-03-01", []string{"morning", "evening"}, 0},
+		{"prn", Med{ScheduleType: "prn"}, "2026-03-01", nil, 1},
+		{"prn before start", Med{ScheduleType: "prn", StartDate: "2026-03-02"}, "2026-03-01", nil, 0},
+		{"prn after end", Med{ScheduleType: "prn", EndDate: "2026-02-28"}, "2026-03-01", nil, 0},
+		{"before start", Med{ScheduleType: "daily", StartDate: "2026-03-02"}, "2026-03-01", nil, 0},
+		{"after end", Med{ScheduleType: "daily", EndDate: "2026-02-28"}, "2026-03-01", nil, 0},
+		{"taper week 1", Med{ScheduleType: "taper", StartDate: "2026-03-01",
+			Schedule: Schedule{Slots: []string{"bedtime", "morning"}}}, "2026-03-07", []string{"morning", "bedtime"}, 0},
+		{"taper finished", Med{ScheduleType: "taper", StartDate: "2026-03-01"}, "2026-03-08", nil, 0},
+		{"cycle on", Med{ScheduleType: "cycle", StartDate: "2026-03-01",
+			Schedule: Schedule{Slots: []string{"noon"}}}, "2026-03-21", []string{"noon"}, 0},
+		{"cycle off", Med{ScheduleType: "cycle", StartDate: "2026-03-01"}, "2026-03-22", nil, 0},
+		{"cycle on again", Med{ScheduleType: "cycle", StartDate: "2026-03-01"}, "2026-03-29", []string{"morning", "evening"}, 0},
 	}
 	for _, c := range cases {
-		doses := expandDay(c.med, day(c.on))
+		s := scheduleFor([]Med{c.med}, day(c.on))
 		var slots []string
-		for _, d := range doses {
+		for _, d := range s.Doses {
 			slots = append(slots, d.Slot)
-			if d.Count != c.count {
-				t.Errorf("%s: count %d, want %d", c.name, d.Count, c.count)
-			}
 		}
-		if strings.Join(slots, ",") != strings.Join(c.slots, ",") {
-			t.Errorf("%s: slots %v, want %v", c.name, slots, c.slots)
+		if strings.Join(slots, ",") != strings.Join(c.slots, ",") || len(s.PRN) != c.prn {
+			t.Errorf("%s: slots %v prn %d, want %v prn %d", c.name, slots, len(s.PRN), c.slots, c.prn)
 		}
+	}
+	// Doses of several medicines come out by time.
+	s := scheduleFor([]Med{
+		{Medicine: "B", ScheduleType: "daily", Schedule: Schedule{Slots: []string{"bedtime"}}},
+		{Medicine: "A", ScheduleType: "daily", Schedule: Schedule{Slots: []string{"noon"}}},
+	}, day("2026-03-01"))
+	if len(s.Doses) != 2 || s.Doses[0].Medicine != "A" || s.Doses[0].Time != "13:00" || s.Date != "2026-03-01" {
+		t.Errorf("merged = %+v", s)
 	}
 }
 
@@ -321,6 +443,17 @@ func TestAttachments(t *testing.T) {
 	h.mustCall("DELETE", "/api/v1/members/1/records/1", "", 204)
 	if _, err := h.app.Health.Files.Head(t.Context(), key); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("file after record delete: %v", err)
+	}
+
+	// Deleting the member removes the files of all its records.
+	h.mustCall("POST", "/api/v1/members/1/records", `{"recordDate":"2026-02-02"}`, 201)
+	if status, _, raw := h.upload("/api/v1/records/2/attachments", "b.pdf", "x"); status != 201 {
+		t.Fatalf("upload = %d %s", status, raw)
+	}
+	h.app.Health.DB.QueryRow(`SELECT storage_key FROM attachments`).Scan(&key)
+	h.mustCall("DELETE", "/api/v1/members/1", "", 204)
+	if _, err := h.app.Health.Files.Head(t.Context(), key); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("file after member delete: %v", err)
 	}
 }
 

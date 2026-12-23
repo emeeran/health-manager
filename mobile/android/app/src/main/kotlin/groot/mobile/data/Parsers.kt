@@ -34,8 +34,6 @@ internal fun parseDose(o: JSONObject) = Dose(
     dosage = o.str("dosage"),
     slot = o.text("slot"),
     time = o.text("time"),
-    count = o.optInt("count", 1),
-    note = o.str("note"),
 )
 
 internal fun parseDashboard(o: JSONObject): Dashboard {
@@ -60,7 +58,7 @@ internal fun parseDashboard(o: JSONObject): Dashboard {
             Reminder(it.longOrNull("memberId"), it.text("title"), it.text("remindAt"))
         },
         recentRecords = o.optJSONArray("recentRecords").list {
-            RecordSummary(it.getLong("memberId"), it.text("title"), it.text("recordType"), it.text("recordDate"))
+            RecordSummary(it.getLong("memberId"), it.text("title"), it.text("diagnosis"), it.text("recordType"), it.text("recordDate"))
         },
         unreadNotifications = o.optInt("unreadNotifications"),
     )

@@ -42,12 +42,12 @@ type field struct {
 	json     string
 	col      string
 	kind     kind
-	required bool     // must be present (and non-null) on create, never null
-	enum     []string // allowed values (text)
-	max      int      // longest text; 0: 10 000
-	def      any      // value on create when absent (else NULL / the column default)
-	ref      string   // a table the id must exist in ("providers")
-	readOnly bool     // sent, never written by the client
+	required bool      // must be present (and non-null) on create, never null
+	enum     []string  // allowed values (text)
+	max      int       // longest text; 0: 10 000
+	def      any       // value on create when absent (else NULL / the column default)
+	ref      *resource // the resource the id points at (of the same member, when it is member-scoped)
+	readOnly bool      // sent, never written by the client
 }
 
 // resource is one table served as CRUD routes.
@@ -60,7 +60,9 @@ type resource struct {
 	memberScoped bool
 	order        string // ORDER BY for lists
 	// check validates the row as it will be stored (create: the body;
-	// update: the current row with the patch applied).
+	// update: the current row with the patch applied). Rows and errors speak
+	// columns: return invalid{col, msg} and the client sees it under the
+	// field's wire name.
 	check func(row map[string]any) error
 	// prepare derives stored values from the row before a write (e.g. a
 	// lab's numeric value from its text).
@@ -133,13 +135,13 @@ func fromDB(k kind, v any) any {
 	case kBool:
 		return toInt64(v) != 0
 	case kJSON:
-		s := toString(v)
+		s := strOf(v)
 		if s == "" {
 			return nil
 		}
 		return json.RawMessage(s)
 	}
-	return toString(v)
+	return strOf(v)
 }
 
 func toInt64(v any) int64 {
@@ -151,25 +153,8 @@ func toInt64(v any) int64 {
 	case []byte:
 		n, _ := strconv.ParseInt(string(x), 10, 64)
 		return n
-	case string:
-		n, _ := strconv.ParseInt(x, 10, 64)
-		return n
-	case bool:
-		if x {
-			return 1
-		}
 	}
 	return 0
-}
-
-func toString(v any) string {
-	switch x := v.(type) {
-	case string:
-		return x
-	case []byte:
-		return string(x)
-	}
-	return fmt.Sprint(v)
 }
 
 // decodeField turns a wire value into its SQLite value, or a field error.
@@ -305,16 +290,41 @@ func (r *resource) parseBody(req *http.Request, create bool) (map[string]any, er
 	return vals, nil
 }
 
-// checkRefs confirms that ids pointing at other tables exist.
-func (r *resource) checkRefs(ctx context.Context, db *sql.DB, vals map[string]any) error {
+// invalid is a check's error on one column.
+type invalid struct{ col, msg string }
+
+func (e invalid) Error() string { return e.col + ": " + e.msg }
+
+// fieldError reports err under the wire name of its column when it is an
+// invalid; other errors pass through.
+func (r *resource) fieldError(err error) error {
+	var iv invalid
+	if !errors.As(err, &iv) {
+		return err
+	}
+	for _, f := range r.fields {
+		if f.col == iv.col {
+			return api.Invalid(f.json, iv.msg)
+		}
+	}
+	return api.Invalid(iv.col, iv.msg)
+}
+
+// checkRefs confirms that ids pointing at other resources exist, and belong
+// to memberID when the target is member-scoped.
+func (r *resource) checkRefs(ctx context.Context, db *sql.DB, memberID int64, vals map[string]any) error {
 	errs := api.Fields{}
 	for _, f := range r.fields {
 		v, ok := vals[f.col]
-		if f.ref == "" || !ok || v == nil {
+		if f.ref == nil || !ok || v == nil {
 			continue
 		}
+		q, args := `SELECT 1 FROM `+f.ref.table+` WHERE id = ?`, []any{v}
+		if f.ref.memberScoped {
+			q, args = q+` AND member_id = ?`, append(args, memberID)
+		}
 		var one int
-		err := db.QueryRowContext(ctx, `SELECT 1 FROM `+f.ref+` WHERE id = ?`, v).Scan(&one)
+		err := db.QueryRowContext(ctx, q, args...).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
 			errs.Add(f.json, "Not found")
 		} else if err != nil {
@@ -434,7 +444,7 @@ func (p *Repo) Get(ctx context.Context, memberID, id int64) (map[string]any, err
 
 // Create inserts a row from column values (already validated).
 func (p *Repo) Create(ctx context.Context, memberID int64, vals map[string]any) (map[string]any, error) {
-	if err := p.validate(ctx, vals, vals); err != nil {
+	if err := p.validate(ctx, memberID, vals, vals); err != nil {
 		return nil, err
 	}
 	now := p.now().UnixMilli()
@@ -470,7 +480,7 @@ func (p *Repo) Update(ctx context.Context, memberID, id int64, vals map[string]a
 	for k, v := range vals {
 		merged[k] = v
 	}
-	if err := p.validate(ctx, merged, vals); err != nil {
+	if err := p.validate(ctx, memberID, merged, vals); err != nil {
 		return nil, err
 	}
 	// prepare may have derived columns from the merged row; write those too.
@@ -496,15 +506,18 @@ func (p *Repo) Update(ctx context.Context, memberID, id int64, vals map[string]a
 	return p.Get(ctx, memberID, id)
 }
 
-// validate runs the reference check, the resource's check on the full row
-// and its prepare, which may set derived (read-only) columns in out.
-func (p *Repo) validate(ctx context.Context, row, out map[string]any) error {
-	if err := p.res.checkRefs(ctx, p.db, row); err != nil {
+// validate checks the references in out (the values being written), runs
+// the resource's check on the full row, and its prepare, which may set
+// derived (read-only) columns in out.
+func (p *Repo) validate(ctx context.Context, memberID int64, row, out map[string]any) error {
+	// References are checked as written (out), so an existing link never
+	// blocks an unrelated edit.
+	if err := p.res.checkRefs(ctx, p.db, memberID, out); err != nil {
 		return err
 	}
 	if p.res.check != nil {
 		if err := p.res.check(row); err != nil {
-			return err
+			return p.res.fieldError(err)
 		}
 	}
 	if p.res.prepare != nil {
@@ -551,7 +564,8 @@ func pathMember(r *http.Request, members *Repo) (map[string]any, error) {
 }
 
 // Register mounts GET/POST on base and GET/PATCH/DELETE on base/{id}.
-// For a member-scoped resource rt is the /members/{memberId} group.
+// For a member-scoped resource rt is the /members/{memberId} group and
+// members resolves {memberId}; other resources pass nil.
 func (p *Repo) Register(rt *api.Router, base string, members *Repo) {
 	g := rt.Group(base)
 	member := func(r *http.Request) (int64, error) {

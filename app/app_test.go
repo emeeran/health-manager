@@ -45,6 +45,9 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The family's clock is part of the clock: pin it, so results don't
+	// depend on the machine's time zone.
+	a.Health.Loc = time.UTC
 	h.app = a
 	h.srv = httptest.NewServer(a)
 	t.Cleanup(h.srv.Close)

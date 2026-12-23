@@ -1,0 +1,93 @@
+{
+  "data": {
+    "member": {
+      "address": null,
+      "birthDate": "1980-04-02",
+      "bloodGroup": null,
+      "createdAt": "2026-03-01T12:00:00.000Z",
+      "emergencyContactName": "Ravi Rao",
+      "emergencyContactPhone": "98450 54321",
+      "familyMedicalHistory": null,
+      "id": 1,
+      "medicalHistory": null,
+      "name": "Asha Rao",
+      "notes": null,
+      "phone": "98450 12345",
+      "relationship": "self",
+      "sex": "female",
+      "updatedAt": "2026-03-01T12:00:00.000Z"
+    },
+    "allergies": [
+      {
+        "createdAt": "2026-03-01T12:00:00.000Z",
+        "id": 1,
+        "memberId": 1,
+        "reaction": "Hives",
+        "severity": "severe",
+        "substance": "Penicillin",
+        "updatedAt": "2026-03-01T12:00:00.000Z",
+        "verified": false
+      }
+    ],
+    "conditions": [
+      {
+        "createdAt": "2026-03-01T12:00:00.000Z",
+        "icd10Code": null,
+        "id": 1,
+        "memberId": 1,
+        "name": "Type 2 diabetes",
+        "notes": null,
+        "onsetDate": "2024-05-01",
+        "resolutionDate": null,
+        "status": "active",
+        "trackedLabs": [
+          "HbA1c"
+        ],
+        "updatedAt": "2026-03-01T12:00:00.000Z"
+      }
+    ],
+    "medications": [
+      {
+        "conditionId": 1,
+        "createdAt": "2026-03-01T12:00:00.000Z",
+        "dosage": "500 mg",
+        "doseForm": null,
+        "durationDays": null,
+        "endDate": null,
+        "id": 1,
+        "medicine": "Metformin",
+        "memberId": 1,
+        "notes": null,
+        "prescriber": null,
+        "recordId": null,
+        "schedule": {
+          "slots": [
+            "breakfast"
+          ]
+        },
+        "scheduleType": "daily",
+        "startDate": null,
+        "status": "active",
+        "timing": "After breakfast",
+        "updatedAt": "2026-03-01T12:00:00.000Z"
+      }
+    ],
+    "careTeam": [
+      {
+        "provider": {
+          "createdAt": "2026-03-01T12:00:00.000Z",
+          "hospital": null,
+          "id": 1,
+          "name": "Dr. Menon",
+          "notes": null,
+          "phone": "080 2222 3333",
+          "specialty": "Endocrinology",
+          "updatedAt": "2026-03-01T12:00:00.000Z"
+        },
+        "uhid": "CC-1042"
+      }
+    ]
+  },
+  "success": true
+}
+

@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -48,10 +49,11 @@ type Attachment struct {
 
 const attachmentColumns = `id, record_id, original_name, mime, size, content_hash, created_at`
 
-func scanAttachment(row interface{ Scan(...any) error }) (Attachment, error) {
+// scanAttachment reads attachmentColumns, then any extra columns into extra.
+func scanAttachment(row interface{ Scan(...any) error }, extra ...any) (Attachment, error) {
 	var a Attachment
 	var created int64
-	err := row.Scan(&a.ID, &a.RecordID, &a.OriginalName, &a.Mime, &a.Size, &a.ContentHash, &created)
+	err := row.Scan(append([]any{&a.ID, &a.RecordID, &a.OriginalName, &a.Mime, &a.Size, &a.ContentHash, &created}, extra...)...)
 	a.CreatedAt = api.MillisTime(created)
 	return a, err
 }
@@ -210,14 +212,10 @@ func (h *Health) attachmentKey(ctx context.Context, r *http.Request) (Attachment
 		return Attachment{}, "", err
 	}
 	var key string
-	row := h.DB.QueryRowContext(ctx, `SELECT `+attachmentColumns+`, storage_key FROM attachments WHERE id = ?`, id)
-	var a Attachment
-	var created int64
-	err = row.Scan(&a.ID, &a.RecordID, &a.OriginalName, &a.Mime, &a.Size, &a.ContentHash, &created, &key)
+	a, err := scanAttachment(h.DB.QueryRowContext(ctx, `SELECT `+attachmentColumns+`, storage_key FROM attachments WHERE id = ?`, id), &key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, "", api.NotFound("Attachment not found")
 	}
-	a.CreatedAt = api.MillisTime(created)
 	return a, key, err
 }
 
@@ -253,6 +251,52 @@ func (h *Health) deleteAttachment(w http.ResponseWriter, r *http.Request) error 
 	if _, err := h.DB.ExecContext(r.Context(), `DELETE FROM attachments WHERE id = ?`, a.ID); err != nil {
 		return err
 	}
-	_ = h.Files.Delete(context.WithoutCancel(r.Context()), []string{key})
+	h.deleteFiles(r.Context(), []string{key})
 	return api.NoContent(w)
+}
+
+// memberFilesCleanup and recordFilesCleanup are the members' and records'
+// beforeDelete: they collect the files of the row about to go and return a
+// func deleting them once it has (the attachment rows go by ON DELETE CASCADE).
+func (h *Health) memberFilesCleanup(ctx context.Context, memberID int64) (func(), error) {
+	return h.fileCleanup(ctx, `SELECT a.storage_key FROM attachments a JOIN records r ON r.id = a.record_id WHERE r.member_id = ?`, memberID)
+}
+
+func (h *Health) recordFilesCleanup(ctx context.Context, recordID int64) (func(), error) {
+	return h.fileCleanup(ctx, `SELECT storage_key FROM attachments WHERE record_id = ?`, recordID)
+}
+
+// fileCleanup collects the storage keys query finds for id and returns a
+// func deleting them, to run once the rows are gone.
+func (h *Health) fileCleanup(ctx context.Context, query string, id int64) (func(), error) {
+	rows, err := h.DB.QueryContext(ctx, query, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var keys []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		keys = append(keys, k)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return func() {
+		if len(keys) > 0 {
+			h.deleteFiles(ctx, keys)
+		}
+	}, nil
+}
+
+// deleteFiles removes stored files whose rows are already gone. The delete
+// has succeeded by then, so a storage failure is logged with the keys (to
+// remove by hand, e.g. from the Storage page) rather than failing it.
+func (h *Health) deleteFiles(ctx context.Context, keys []string) {
+	if err := h.Files.Delete(context.WithoutCancel(ctx), keys); err != nil {
+		slog.ErrorContext(ctx, "attachment files left in storage", "keys", keys, "error", err)
+	}
 }

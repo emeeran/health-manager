@@ -5,8 +5,7 @@
 // New wires groot's packages the way groot's app.ts does:
 //
 //	public      /api/v1/auth, /api/v1/passkey
-//	MCP         /mcp, /.well-known/oauth-*, /oauth/*  (groot/core/mcp)
-//	session     /api/v1/members… (health.go), /backups, /jobs, /storage, /settings, /mcp
+//	session     /api/v1/members… (health.go), /backups, /jobs, /storage, /settings
 //	probes      /health, /ready                        (groot/core/server)
 //	everything else: the React UI embedded from web/dist (groot/core/spa)
 package app
@@ -21,7 +20,6 @@ import (
 	"github.com/emeeran/health-manager/groot/core/auth"
 	"github.com/emeeran/health-manager/groot/core/config"
 	"github.com/emeeran/health-manager/groot/core/kv"
-	"github.com/emeeran/health-manager/groot/core/mcp"
 	"github.com/emeeran/health-manager/groot/core/notification"
 	"github.com/emeeran/health-manager/groot/core/passkey"
 	"github.com/emeeran/health-manager/groot/core/ratelimit"
@@ -61,7 +59,6 @@ type Options struct {
 type App struct {
 	*server.App
 	Jobs   *jobs.Queue
-	MCP    *mcp.Service
 	Auth   *auth.Service
 	Health *Health
 }
@@ -90,27 +87,22 @@ func New(o Options) (*App, error) {
 	backups := &Backups{DB: o.DB, Files: o.Storage, Now: o.Now}
 	health.registerJobs(queue, backups)
 
-	mcpSvc := mcp.New(mcp.Options{DB: o.DB, Env: o.Env, Config: cfg, Auth: authSvc, Limits: limits, Now: o.Now})
-	mcpSvc.AddTool(mcp.Whoami)
-
 	appSettings := settings.New(o.DB, settings.Options{Now: o.Now})
 	store := storage.New(storage.Options{Adapter: o.Storage, Config: cfg, RequireSession: authSvc.RequireSession, Limits: limits})
 
-	a := &App{Jobs: queue, MCP: mcpSvc, Auth: authSvc, Health: health}
+	a := &App{Jobs: queue, Auth: authSvc, Health: health}
 	a.App = server.New(server.Options{
 		Env:            o.Env,
 		Now:            o.Now,
 		Wrap:           o.Wrap,
-		OpenCORSPaths:  mcp.OpenCORSPaths,
 		LargeBodyPaths: []string{"/api/v1" + storage.UploadPath, AttachmentsPath},
 		Fallback:       spa.Handler(o.Dist, spa.Options{Name: cfg.App.Name}),
 		Routes: func(rt *api.Router) {
 			// Public
 			authSvc.Register(rt)
 			passkey.New(o.DB, authSvc, passkey.OptionsFrom(cfg), limits, o.Now).Register(rt)
-			// MCP: the endpoint, OAuth discovery and endpoints (outside /api/v1),
-			// and the account routes at /api/v1/mcp.
-			mcpSvc.Register(rt)
+			// groot's MCP service (groot/core/mcp) is not mounted: the app has no
+			// MCP tools, so its OAuth endpoints would be surface with nothing behind it.
 
 			// Signed in (cookie or bearer token)
 			private := rt.Group("", authSvc.RequireSession)

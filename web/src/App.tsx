@@ -21,10 +21,9 @@ import { Layout } from "@groot/shell/components/Layout";
 import { type NavDestination, type ShellConfig, ShellProvider } from "@groot/shell/lib/shell-config";
 import { Storage } from "@groot/shell/pages/storage/Storage";
 import { Jobs, JobDetail } from "@groot/jobs/client";
-import { Settings } from "@groot/shell/pages/settings/Settings";
+import { DEFAULT_SETTINGS_SECTIONS, Settings } from "@groot/shell/pages/settings/Settings";
 import { Login } from "@groot/shell/pages/auth/Login";
 import { Setup } from "@groot/shell/pages/auth/Setup";
-import { Consent } from "@groot/shell/pages/oauth/Consent";
 import { GrootUIProvider } from "@groot/ui/provider";
 import { BrandMark } from "./components/BrandMark";
 import { APP_NAME } from "./lib/app";
@@ -40,6 +39,9 @@ import { BackupsPage } from "./pages/Backups";
  * Every page that has a place in the navigation, declared once: each entry
  * becomes a route and a sidebar (`primary`), account-menu and ⌘K entry.
  */
+// The server does not mount groot's MCP service (app/app.go), so its settings section goes too.
+const SETTINGS_SECTIONS = DEFAULT_SETTINGS_SECTIONS.filter((s) => s.id !== "mcp");
+
 const PAGES: Array<NavDestination & { element: ReactNode; path?: string }> = [
   { label: "Home", icon: House, to: "/home", primary: true, element: <DashboardPage /> },
   { label: "Members", icon: Users, to: "/members", primary: true, element: <MembersPage /> },
@@ -59,7 +61,7 @@ const PAGES: Array<NavDestination & { element: ReactNode; path?: string }> = [
     path: "/settings/*",
     fullPage: true,
     shortcut: "mod+,",
-    element: <Settings />,
+    element: <Settings sections={SETTINGS_SECTIONS} />,
   },
 ];
 
@@ -92,15 +94,6 @@ function App() {
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/setup" element={<Setup />} />
-              {/* MCP clients' OAuth consent: signed in, outside the app layout. */}
-              <Route
-                path="/connect"
-                element={
-                  <ProtectedRoute>
-                    <Consent />
-                  </ProtectedRoute>
-                }
-              />
               <Route
                 path="/"
                 element={

@@ -96,22 +96,47 @@ export const conditionFields: FieldSpec[] = [
   { name: "notes", label: "Notes", type: "textarea" },
 ];
 
-export function recordFields(providers?: Provider[], conditions?: Condition[]): FieldSpec[] {
-  return [
+/** Sends files to a record's attachments. */
+export function uploadAttachments(recordId: number, files: File[]) {
+  const form = new FormData();
+  for (const f of files) form.append("files", f);
+  return apiClient.postForm(`/records/${recordId}/attachments`, form);
+}
+
+/**
+ * The record form, two columns:
+ *
+ *   Date               Review
+ *   Type               Doctor
+ *   Complaint / reason
+ *   Investigations     Diagnosis
+ *   Clinical notes
+ *              Upload
+ *
+ * Title, time, provider, condition, tags, prescription and summary stay on
+ * the record (and in the API) but are not edited here. `upload` sends the
+ * chosen files once the record is saved; without it there is no Upload.
+ */
+export function recordFields(upload?: (recordId: number, files: File[]) => Promise<unknown>): FieldSpec[] {
+  const fields: FieldSpec[] = [
     { name: "recordDate", label: "Date", type: "date", required: true },
-    { name: "recordTime", label: "Time", type: "time" },
+    { name: "reviewDate", label: "Review", type: "date", hint: "Follow-up review date" },
     { name: "recordType", label: "Type", type: "select", options: RECORD_TYPES, required: true },
-    { name: "title", label: "Title", placeholder: "e.g. Follow-up, cardiology" },
-    { name: "providerId", label: "Provider", type: "select", numeric: true, options: ids(providers) },
     { name: "doctorName", label: "Doctor" },
-    { name: "conditionId", label: "Condition", type: "select", numeric: true, options: ids(conditions) },
-    { name: "tags", label: "Tags" },
-    { name: "diagnosis", label: "Diagnosis", type: "textarea" },
-    { name: "clinicalData", label: "Findings / clinical notes", type: "textarea" },
-    { name: "investigations", label: "Investigations", type: "textarea" },
-    { name: "prescriptionText", label: "Prescription", type: "textarea" },
-    { name: "summary", label: "Summary", type: "textarea" },
+    { name: "complaint", label: "Complaint / reason", type: "textarea", half: true },
+    { name: "investigations", label: "Investigations", type: "textarea", half: true, newRow: true },
+    { name: "diagnosis", label: "Diagnosis", type: "textarea", half: true },
+    { name: "clinicalData", label: "Clinical notes", type: "textarea" },
   ];
+  if (upload) {
+    fields.push({
+      name: "files",
+      label: "Upload",
+      type: "files",
+      upload: (saved, files) => upload((saved as { id: number }).id, files),
+    });
+  }
+  return fields;
 }
 
 export const allergyFields: FieldSpec[] = [

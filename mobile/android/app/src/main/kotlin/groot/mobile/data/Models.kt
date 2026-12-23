@@ -29,8 +29,6 @@ data class Dose(
     val dosage: String?,
     val slot: String,
     val time: String,
-    val count: Int,
-    val note: String?,
 )
 
 data class Appointment(
@@ -49,6 +47,7 @@ data class Reminder(
 data class RecordSummary(
     val memberId: Long,
     val title: String,
+    val diagnosis: String,
     val recordType: String,
     val recordDate: String,
 )

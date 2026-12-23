@@ -21,7 +21,6 @@
     <string name="home_family">Family</string>
     <string name="home_no_members">No one added yet. Add family members on the web app.</string>
     <string name="home_recent_records">Recent records</string>
-    <string name="home_dose_count">×%1$d</string>
     <plurals name="home_conditions">
         <item quantity="one">%1$d condition</item>
         <item quantity="other">%1$d conditions</item>
