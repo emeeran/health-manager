@@ -1,4 +1,4 @@
-// The top-level list pages: members, providers, reminders, notifications.
+// The top-level list pages: members, doctors, reminders, notifications.
 
 import { Link, useNavigate } from "react-router-dom";
 import { Bell, BellRing, CheckCheck, Hospital, Repeat, Users } from "lucide-react";
@@ -50,9 +50,9 @@ export function MembersPage() {
 
 export function ProvidersPage() {
   return (
-    <PageLayout title="Providers" description="Doctors, clinics and hospitals">
+    <PageLayout title="Doctors" description="Doctors, clinics and hospitals">
       <ResourceSection<Provider>
-        noun="provider"
+        noun="doctor"
         path="/providers"
         fields={providerFields}
         icon={Hospital}

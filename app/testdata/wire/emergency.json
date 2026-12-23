@@ -32,7 +32,6 @@
     "conditions": [
       {
         "createdAt": "2026-03-01T12:00:00.000Z",
-        "icd10Code": null,
         "id": 1,
         "memberId": 1,
         "name": "Type 2 diabetes",

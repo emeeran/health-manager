@@ -206,7 +206,7 @@ func (h *Health) deleteCareTeam(w http.ResponseWriter, r *http.Request, m map[st
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return api.NotFound("Provider is not on this member's care team")
+		return api.NotFound("Doctor is not on this member's care team")
 	}
 	return api.NoContent(w)
 }

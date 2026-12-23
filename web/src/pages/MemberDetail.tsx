@@ -299,8 +299,8 @@ function CareTeam({ memberId }: { memberId: number }) {
         {!team.data?.length ? (
           <EmptyState
             icon={Hospital}
-            title="No providers"
-            description={providers.data?.length ? "Add this member's doctors." : "Add providers on the Providers page first."}
+            title="No doctors"
+            description={providers.data?.length ? "Add this member's doctors." : "Add doctors on the Doctors page first."}
           />
         ) : (
           <ul className="divide-y divide-border">
@@ -325,7 +325,7 @@ function CareTeam({ memberId }: { memberId: number }) {
         onOpenChange={setAdding}
         title="Add to care team"
         fields={[
-          { name: "providerId", label: "Provider", type: "select", required: true, options: (providers.data ?? []).map((p) => [String(p.id), p.name]) },
+          { name: "providerId", label: "Doctor", type: "select", required: true, options: (providers.data ?? []).map((p) => [String(p.id), p.name]) },
           { name: "uhid", label: "Patient id (UHID)", hint: "The hospital's id for this member" },
         ]}
         action={put}

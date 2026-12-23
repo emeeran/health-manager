@@ -47,7 +47,7 @@ var memberResource = &resource{
 }
 
 var providerResource = &resource{
-	table: "providers", noun: "Provider", order: "name COLLATE NOCASE, id",
+	table: "providers", noun: "Doctor", order: "name COLLATE NOCASE, id",
 	fields: []field{
 		{json: "name", col: "name", kind: kText, required: true, max: 200},
 		{json: "specialty", col: "specialty", kind: kText, max: 120},
@@ -62,7 +62,6 @@ var conditionResource = &resource{
 	order: "CASE status WHEN 'resolved' THEN 1 ELSE 0 END, COALESCE(onset_date, '') DESC, id DESC",
 	fields: []field{
 		{json: "name", col: "name", kind: kText, required: true, max: 200},
-		{json: "icd10Code", col: "icd10_code", kind: kText, max: 10},
 		{json: "status", col: "status", kind: kText, enum: conditionStatus, def: "active"},
 		{json: "onsetDate", col: "onset_date", kind: kDate},
 		{json: "resolutionDate", col: "resolution_date", kind: kDate},

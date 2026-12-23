@@ -14,8 +14,9 @@ A sign-in to the app. Accounts belong to the family, not to a member.
 _Avoid_: User (for a member)
 
 **Provider**:
-A doctor or clinic the family sees. Shared by all members.
-_Avoid_: Doctor (as the entity), clinician
+A doctor or clinic the family sees. Shared by all members. The UI calls it a
+**Doctor**; the code and API keep `provider` (`/providers`, `providerId`).
+_Avoid_: clinician
 
 **Care team**:
 The providers one member sees, each with the hospital's ID for that member (UHID).
